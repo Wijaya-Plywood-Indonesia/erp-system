@@ -98,6 +98,14 @@
                     </div>
 
                     <div class="mb-3">
+                        <label for="custom_no_sj" class="block text-xs font-semibold text-gray-700 mb-1">
+                            Nomor Surat Jalan (Custom)
+                        </label>
+                        <input type="text" id="custom_no_sj" name="custom_no_sj" value="{{ $record->custom_no_sj ?? ('SJ-' . date('m') . str_pad((int) $record->no_nota, 2, '0', STR_PAD_LEFT)) }}" class="w-full md:w-1/2 text-xs rounded-md border-gray-300 shadow-sm py-1.5 px-3 bg-white border" placeholder="Contoh: SJ 9977 atau 0017">
+                        <p class="text-xs text-gray-500 mt-1">Dapat diubah sebelum mencetak Surat Jalan PPN (tidak mengubah No. Nota di tabel utama).</p>
+                    </div>
+
+                    <div class="mb-3">
                         <label for="no_invoice_resmi" class="block text-xs font-semibold text-gray-700 mb-1">Nomor Invoice Resmi</label>
                         <input type="text" id="no_invoice_resmi" name="no_invoice_resmi" value="{{ $record->no_invoice_resmi ?? ('INV/WP/' . ($record->tanggal ? $record->tanggal->format('m/Y') : date('m/Y')) . '/' . $record->no_nota) }}" class="w-full text-xs rounded-md border-gray-300 shadow-sm py-1.5 px-3 bg-white border">
                     </div>
@@ -147,8 +155,11 @@
                     <button type="submit" id="btnInvoiceResmi" name="cetak_action" value="invoice_resmi" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition {{ ($record->pakai_ppn ?? false) ? '' : 'hidden' }}">
                         Cetak Invoice Resmi
                     </button>
-                    <button type="submit" name="cetak_action" value="nota" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition">
-                        Cetak Nota
+                    <button type="submit" id="btnNotaKantor" name="cetak_action" value="nota_kantor" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition {{ ($record->pakai_ppn ?? false) ? 'hidden' : '' }}">
+                        Cetak Nota Kantor
+                    </button>
+                    <button type="submit" id="btnNotaSales" name="cetak_action" value="nota_sales" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-violet-600 hover:bg-violet-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-violet-500 transition {{ ($record->pakai_ppn ?? false) ? 'hidden' : '' }}">
+                        Cetak Nota Sales
                     </button>
                     <button type="submit" name="cetak_action" value="sj" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 transition">
                         Cetak SJ
@@ -281,7 +292,7 @@
                             </tr>
                             @if($ppnPersenVal > 0)
                             <tr class="bg-gray-50 font-semibold text-gray-600 border-t border-gray-200">
-                                <td colspan="{{ $footColCount }}" class="py-2 px-3 text-right text-xs">PPN ({{ $ppnPersenVal }}%):</td>
+                                <td colspan="{{ $footColCount }}" class="py-2 px-3 text-right text-xs">PPN (12%):</td>
                                 <td class="py-2 px-3 text-right text-emerald-700"><span id="footer-ppn">+ {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($ppnNominalVal) }}</span></td>
                             </tr>
                             @endif
@@ -319,6 +330,147 @@
             <form id="resetForm" action="{{ route('penjualan.reset-items', $record) }}" method="POST" class="hidden">
                 @csrf
             </form>
+        </div>
+
+        <div id="previewNonPpn" class="{{ ($record->pakai_ppn ?? false) ? 'hidden' : '' }}">
+        <!-- Preview Barang: Nota Kantor -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">Preview Barang - Nota Kantor</h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Nota Kantor</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            <th class="py-2.5 px-3 w-12 text-center">No</th>
+                            <th class="py-2.5 px-3">Nama Barang</th>
+                            <th class="py-2.5 px-3 text-center w-24">Satuan</th>
+                            <th class="py-2.5 px-3 text-right w-20">Qty</th>
+                            <th class="py-2.5 px-3 text-right w-32">Harga</th>
+                            <th class="py-2.5 px-3 text-right w-36">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($itemsKantor ?? [] as $index => $item)
+                            <tr class="hover:bg-gray-50">
+                                <td class="py-2 px-3 text-center text-gray-500">{{ $index + 1 }}</td>
+                                <td class="py-2 px-3 font-medium text-gray-900">{{ $item->nama_barang }}</td>
+                                <td class="py-2 px-3 text-center text-gray-600">{{ $item->satuan }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ number_format($item->qty) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}</td>
+                                <td class="py-2 px-3 text-right font-semibold text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="py-4 text-center text-gray-400">Tidak ada item.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Preview Barang: Nota Sales -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">Preview Barang - Nota Sales</h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Nota Sales</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            <th class="py-2.5 px-3 w-12 text-center">No</th>
+                            <th class="py-2.5 px-3">Nama Barang</th>
+                            <th class="py-2.5 px-3 text-center w-24">Satuan</th>
+                            <th class="py-2.5 px-3 text-right w-20">Qty</th>
+                            <th class="py-2.5 px-3 text-right w-32">Harga</th>
+                            <th class="py-2.5 px-3 text-right w-24">Pot/pcs</th>
+                            <th class="py-2.5 px-3 text-right w-36">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($itemsSales ?? [] as $index => $item)
+                            <tr class="hover:bg-gray-50">
+                                <td class="py-2 px-3 text-center text-gray-500">{{ $index + 1 }}</td>
+                                <td class="py-2 px-3 font-medium text-gray-900">{{ $item->nama_barang }}</td>
+                                <td class="py-2 px-3 text-center text-gray-600">{{ $item->satuan }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ number_format($item->qty) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-500">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->potongan ?? 0) }}</td>
+                                <td class="py-2 px-3 text-right font-semibold text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="py-4 text-center text-gray-400">Tidak ada item.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        </div>
+
+        <!-- Preview Barang: Item Invoice (Tampil jika PPN aktif) -->
+        @php
+            $invHargaJual = (float) $grandTotal;
+            $invDppNilaiLain = round(($invHargaJual * 11) / 12, 2);
+            $invPpnNominal = round(($invDppNilaiLain * 12) / 100, 2);
+            $invOngkir = (float) ($record->ongkir ?? 0);
+            $invTotal = round($invHargaJual + $invPpnNominal + $invOngkir);
+        @endphp
+        <div id="previewInvoice" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6 {{ ($record->pakai_ppn ?? false) ? '' : 'hidden' }}">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">Preview Item Invoice</h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Invoice Resmi</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            <th class="py-2.5 px-3 w-16 text-center">No urut</th>
+                            <th class="py-2.5 px-3">Nama Barang Kena Pajak</th>
+                            <th class="py-2.5 px-3 text-right w-24">Banyak<br><span class="text-[10px] font-normal">(LB)</span></th>
+                            <th class="py-2.5 px-3 text-right w-32">Harga Satuan</th>
+                            <th class="py-2.5 px-3 text-right w-36">Jumlah</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($itemsKantor ?? [] as $index => $item)
+                            <tr class="hover:bg-gray-50">
+                                <td class="py-2 px-3 text-center text-gray-500">{{ $index + 1 }}</td>
+                                <td class="py-2 px-3 font-medium text-gray-900">{{ $item->nama_barang }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ number_format($item->qty) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">Rp {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}</td>
+                                <td class="py-2 px-3 text-right font-semibold text-gray-900">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="py-4 text-center text-gray-400">Tidak ada item.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot class="border-t-2 border-gray-200 text-sm">
+                        <tr class="bg-gray-50 font-semibold text-gray-700">
+                            <td colspan="4" class="py-2 px-3 text-right">Harga</td>
+                            <td class="py-2 px-3 text-right text-gray-900">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invHargaJual) }}</td>
+                        </tr>
+                        <tr class="bg-gray-50 text-gray-600 border-t border-gray-200">
+                            <td colspan="4" class="py-2 px-3 text-right">DPP Nilai Lain</td>
+                            <td class="py-2 px-3 text-right">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invDppNilaiLain) }}</td>
+                        </tr>
+                        <tr class="bg-gray-50 text-gray-600 border-t border-gray-200">
+                            <td colspan="4" class="py-2 px-3 text-right">PPN 12%</td>
+                            <td class="py-2 px-3 text-right">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invPpnNominal) }}</td>
+                        </tr>
+                        <tr class="bg-blue-50 font-bold text-gray-900 border-t-2 border-blue-200">
+                            <td colspan="4" class="py-2.5 px-3 text-right">Total</td>
+                            <td class="py-2.5 px-3 text-right text-blue-700">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invTotal) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -636,15 +788,27 @@
             const checkboxPpn = document.getElementById('pakai_ppn');
             const invoiceResmiFields = document.getElementById('invoiceResmiFields');
             const btnInvoiceResmi = document.getElementById('btnInvoiceResmi');
+            const btnNotaKantor = document.getElementById('btnNotaKantor');
+            const btnNotaSales = document.getElementById('btnNotaSales');
+            const previewNonPpn = document.getElementById('previewNonPpn');
+            const previewInvoice = document.getElementById('previewInvoice');
 
             if (checkboxPpn) {
                 checkboxPpn.addEventListener('change', function () {
                     if (this.checked) {
                         invoiceResmiFields.classList.remove('hidden');
                         btnInvoiceResmi.classList.remove('hidden');
+                        if (btnNotaKantor) btnNotaKantor.classList.add('hidden');
+                        if (btnNotaSales) btnNotaSales.classList.add('hidden');
+                        if (previewNonPpn) previewNonPpn.classList.add('hidden');
+                        if (previewInvoice) previewInvoice.classList.remove('hidden');
                     } else {
                         invoiceResmiFields.classList.add('hidden');
                         btnInvoiceResmi.classList.add('hidden');
+                        if (btnNotaKantor) btnNotaKantor.classList.remove('hidden');
+                        if (btnNotaSales) btnNotaSales.classList.remove('hidden');
+                        if (previewNonPpn) previewNonPpn.classList.remove('hidden');
+                        if (previewInvoice) previewInvoice.classList.add('hidden');
                     }
                 });
             }

@@ -297,12 +297,16 @@ class PenjualanCetakController extends Controller
     {
         $jenis = strtolower($jenis) === 'sales' ? 'sales' : 'kantor';
         [$items, $grandTotal] = $this->resolvePenjualanItems($record, $jenis);
+        [$itemsKantor] = $this->resolvePenjualanItems($record, 'kantor');
+        [$itemsSales] = $this->resolvePenjualanItems($record, 'sales');
         $rekeningList = RekeningPerusahaan::all();
 
         return view('penjualan.preview', [
             'record' => $record,
             'jenis' => $jenis,
             'items' => $items,
+            'itemsKantor' => $itemsKantor,
+            'itemsSales' => $itemsSales,
             'grandTotal' => $grandTotal,
             'rekeningList' => $rekeningList,
         ]);
@@ -487,8 +491,10 @@ class PenjualanCetakController extends Controller
             'metode_pembayaran' => 'required|string|in:Tunai,Transfer,Cek / Giro',
             'id_rekening_perusahaan' => 'nullable|integer|exists:rekening_perusahaan,id',
             'jenis' => 'required|string|in:kantor,sales',
-            'cetak_action' => 'required|string|in:nota,sj,semua,invoice_resmi',
+            'cetak_action'           => 'required|string|in:nota,nota_kantor,nota_sales,sj,semua,invoice_resmi',
             'pakai_ppn' => 'nullable|boolean',
+            'no_nota' => 'nullable|string|max:255',
+            'custom_no_sj' => 'nullable|string|max:255',
             'no_invoice_resmi' => 'nullable|string|max:255',
             'pkp_nama' => 'nullable|string|max:255',
             'pkp_alamat' => 'nullable|string|max:500',
@@ -507,6 +513,7 @@ class PenjualanCetakController extends Controller
         $totalAkhir = $grandTotal + $ppnNominal + $ongkir;
 
         $record->update([
+            'no_nota' => filled($validated['no_nota'] ?? null) ? trim($validated['no_nota']) : $record->no_nota,
             'metode_pembayaran' => $validated['metode_pembayaran'],
             'id_rekening_perusahaan' => $validated['metode_pembayaran'] === 'Transfer'
                 ? $validated['id_rekening_perusahaan']
@@ -517,6 +524,9 @@ class PenjualanCetakController extends Controller
             'ongkir' => $ongkir,
             'sub_total' => $grandTotal,
             'total' => $totalAkhir,
+            'custom_no_sj' => $pakaiPpn
+                ? (filled($validated['custom_no_sj'] ?? null) ? trim($validated['custom_no_sj']) : $record->custom_no_sj)
+                : null,
             'no_invoice_resmi' => $request->input('no_invoice_resmi', $record->no_invoice_resmi),
             'pkp_nama' => $request->input('pkp_nama', $record->pkp_nama),
             'pkp_alamat' => $request->input('pkp_alamat', $record->pkp_alamat),
@@ -554,6 +564,10 @@ class PenjualanCetakController extends Controller
 
         if ($validated['cetak_action'] === 'invoice_resmi') {
             return redirect()->route('penjualan.invoice-resmi', $record);
+        } elseif ($validated['cetak_action'] === 'nota_kantor') {
+            return redirect()->route('penjualan.nota-kantor', $record);
+        } elseif ($validated['cetak_action'] === 'nota_sales') {
+            return redirect()->route('penjualan.nota-sales', $record);
         } elseif ($validated['cetak_action'] === 'nota') {
             $targetRoute = $validated['jenis'] === 'sales' ? 'penjualan.nota-sales' : 'penjualan.nota-kantor';
 

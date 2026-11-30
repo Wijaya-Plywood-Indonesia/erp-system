@@ -13,6 +13,7 @@ class Penjualan extends Model
     protected $fillable = [
         'tanggal',
         'no_nota',
+        'custom_no_sj',
         'tujuan_nota',
         'alamat',
         'metode_pembayaran',
