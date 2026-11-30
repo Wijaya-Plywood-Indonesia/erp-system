@@ -64,4 +64,30 @@ class DetailPenjualan extends Model
     {
         return (float) ($this->jumlah ?? 0);
     }
+
+    protected static function booted(): void
+    {
+        $recalculate = function (DetailPenjualan $detail): void {
+            $penjualan = $detail->penjualan;
+            if (! $penjualan) {
+                return;
+            }
+
+            $controller = app(\App\Http\Controllers\PenjualanCetakController::class);
+            [, $grandTotal] = $controller->resolvePenjualanItems($penjualan, 'kantor');
+            $pakaiPpn = (bool) ($penjualan->pakai_ppn ?? false);
+            $ppnPersen = $pakaiPpn ? (float) ($penjualan->ppn_persen ?: 11) : 0;
+            $ppnNominal = round(($grandTotal * $ppnPersen) / 100);
+            $ongkir = (float) ($penjualan->ongkir ?? 0);
+
+            $penjualan->updateQuietly([
+                'sub_total' => $grandTotal,
+                'ppn_nominal' => $ppnNominal,
+                'total' => $grandTotal + $ppnNominal + $ongkir,
+            ]);
+        };
+
+        static::saved($recalculate);
+        static::deleted($recalculate);
+    }
 }
