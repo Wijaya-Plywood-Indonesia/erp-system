@@ -36,15 +36,31 @@ class PenjualanCetakController extends Controller
             return 0.0;
         }
 
-        if (strpos($val, ',') !== false && strpos($val, '.') !== false) {
+        $hasComma = str_contains($val, ',');
+        $hasDot   = str_contains($val, '.');
+
+        if ($hasComma && $hasDot) {
+            // Ada keduanya — cek mana yang lebih kanan (itu adalah pemisah desimal)
             if (strrpos($val, ',') > strrpos($val, '.')) {
+                // Format ID: "1.234.567,89" → titik=ribuan, koma=desimal
                 $val = str_replace('.', '', $val);
                 $val = str_replace(',', '.', $val);
             } else {
+                // Format EN: "1,234,567.89" → koma=ribuan, titik=desimal
                 $val = str_replace(',', '', $val);
             }
-        } elseif (strpos($val, ',') !== false) {
+        } elseif ($hasComma) {
+            // Hanya koma → koma sebagai desimal: "117117,1234" → "117117.1234"
             $val = str_replace(',', '.', $val);
+        } elseif ($hasDot) {
+            // Hanya titik → cek apakah titik ribuan atau desimal
+            $lastDotPos = strrpos($val, '.');
+            $afterDot   = substr($val, $lastDotPos + 1);
+            // Jika setelah titik terakhir tepat 3 digit → semua titik adalah ribuan
+            if (strlen($afterDot) === 3 && ctype_digit($afterDot)) {
+                $val = str_replace('.', '', $val);
+            }
+            // selain itu biarkan (titik terakhir dianggap desimal)
         }
 
         return (float) $val;
@@ -180,20 +196,30 @@ class PenjualanCetakController extends Controller
             $pakaiPpn = (bool) ($record->pakai_ppn ?? false);
             $ppnPersen = (float) ($record->ppn_persen ?: 11.0);
 
-            // Hitung otomatis dengan presisi Excel atau gunakan dari database jika ada
-            if ($detail->subtotal !== null && (float) $detail->subtotal > 0) {
-                // Cek apakah subtotal yang tersimpan adalah perkalian biasa yang selisih dengan presisi Excel
-                $excelSubtotal = self::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, $ppnPersen, $pakaiPpn);
-                $storedSubtotal = (float) $detail->subtotal;
-                $directSubtotal = max(0, (($hitKbk === 'm' && $m3 !== null ? $m3 : $qty) * $harga) - ($qty * $potongan));
+            // Hitung subtotal: prioritas harga_dpp jika ada (patokan paling akurat)
+            $hargaDpp = $detail->harga_dpp !== null ? (float) $detail->harga_dpp : null;
+            $multiplier = ($hitKbk === 'm' && $m3 !== null) ? $m3 : $qty;
 
-                // Jika nilai tersimpan sama dengan perkalian kasar (ada selisih desimal dengan Excel), gunakan otomatis presisi Excel
-                if (abs($storedSubtotal - $directSubtotal) < 0.05 && abs($storedSubtotal - $excelSubtotal) > 0.01) {
-                    $subtotal = $excelSubtotal;
-                } else {
-                    $subtotal = $storedSubtotal;
+            if ($detail->subtotal !== null && (float) $detail->subtotal > 0) {
+                // Ada subtotal tersimpan → pakai langsung (bisa hasil edit manual user)
+                $subtotal = (float) $detail->subtotal;
+
+                // Tapi jika ada harga_dpp, cek apakah subtotal tersimpan konsisten
+                // Jika tidak konsisten (kemungkinan subtotal lama sebelum fitur harga_dpp), recalculate
+                if ($hargaDpp !== null) {
+                    $gross = $pakaiPpn ? $hargaDpp * (1 + ($ppnPersen / 100)) : $hargaDpp;
+                    $expectedSubtotal = max(0, round($multiplier * $gross) - ($qty * $potongan));
+                    // Jika selisih > 1 rupiah → subtotal tersimpan adalah hasil kalkulasi lama, recalculate
+                    if (abs($subtotal - $expectedSubtotal) > 1) {
+                        $subtotal = $expectedSubtotal;
+                    }
                 }
+            } elseif ($hargaDpp !== null) {
+                // Tidak ada subtotal tersimpan tapi ada harga_dpp → hitung dari DPP
+                $gross = $pakaiPpn ? $hargaDpp * (1 + ($ppnPersen / 100)) : $hargaDpp;
+                $subtotal = max(0, round($multiplier * $gross) - ($qty * $potongan));
             } else {
+                // Fallback ke kalkulasi lama
                 $subtotal = self::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, $ppnPersen, $pakaiPpn);
             }
             $grandTotal += $subtotal;
@@ -216,7 +242,8 @@ class PenjualanCetakController extends Controller
                 'qty'              => $qty,
                 'm3'               => $m3,
                 'hit_kbk'          => $hitKbk,
-                'harga'            => $harga,
+                'harga'            => $hargaDpp ?? $harga,   // tampilkan harga DPP sebagai patokan
+                'harga_gross'      => $harga,                // simpan juga gross untuk referensi
                 'potongan'         => $potongan,
                 'total_pot'        => $potongan * $qty,
                 'subtotal'         => $subtotal,
@@ -256,14 +283,29 @@ class PenjualanCetakController extends Controller
             $detail = DetailPenjualan::find($id);
             if ($detail && $detail->penjualan_id == $record->id) {
                 if (isset($data['nama_barang'])) {
-                    if ($request->input('jenis') === 'sales') {
-                        $detail->custom_nama = $data['nama_barang'];
-                    } else {
-                        $detail->nama_barang = $data['nama_barang'];
-                    }
+                    $detail->custom_nama = $data['nama_barang'];
                 }
+                $ppnPersen = (float) ($record->ppn_persen ?: 11.0);
+                $pakaiPpn  = (bool) ($record->pakai_ppn ?? false);
+
                 if (isset($data['harga'])) {
-                    $detail->harga = self::parseRupiahInput($data['harga']);
+                    $hargaInput = self::parseRupiahInput($data['harga']);
+                    $detail->harga = $hargaInput;
+
+                    // Hitung DPP dari harga yang diinput (harga bisa jadi harga gross include PPN)
+                    if ($pakaiPpn) {
+                        $f = 1 + ($ppnPersen / 100);
+                        $inc = $hargaInput * $f;
+                        // Jika harga input adalah DPP (kali faktor hasilnya bulat) → simpan langsung sebagai DPP
+                        if (abs($inc - round($inc)) < 0.05) {
+                            $detail->harga_dpp = $hargaInput;
+                        } else {
+                            // Harga input adalah harga gross → hitung DPP = gross / faktor
+                            $detail->harga_dpp = round($hargaInput / $f, 4);
+                        }
+                    } else {
+                        $detail->harga_dpp = $hargaInput;
+                    }
                 }
                 if (isset($data['potongan'])) {
                     $detail->potongan = self::parseRupiahInput($data['potongan']);
@@ -273,17 +315,24 @@ class PenjualanCetakController extends Controller
                     $detail->hit_kbk = $data['hit_kbk'] === 'm' ? 'm' : 'b';
                 }
 
+                // Jika user mengisi subtotal manual → pakai langsung (custom override)
+                // Jika user mengubah harga → recalculate dari harga_dpp supaya presisi
                 if (isset($data['subtotal']) && filled($data['subtotal'])) {
                     $detail->subtotal = self::parseRupiahInput($data['subtotal']);
                 } else {
-                    $qty = (float) ($detail->jumlah ?? 0);
-                    $m3 = $detail->custom_m3 !== null ? (float) $detail->custom_m3 : null;
-                    $harga = (float) ($detail->harga ?? 0);
-                    $pot = (float) ($detail->potongan ?? 0);
+                    $qty    = (float) ($detail->jumlah ?? 0);
+                    $m3     = $detail->custom_m3 !== null ? (float) $detail->custom_m3 : null;
+                    $dpp    = $detail->harga_dpp !== null ? (float) $detail->harga_dpp : (float) ($detail->harga ?? 0);
+                    $pot    = (float) ($detail->potongan ?? 0);
                     $hitKbk = $detail->hit_kbk ?? 'b';
-                    $ppnPersen = (float) ($record->ppn_persen ?: 11.0);
-                    $pakaiPpn = (bool) ($record->pakai_ppn ?? false);
-                    $detail->subtotal = self::calculateItemSubtotal($qty, $harga, $pot, $m3, $hitKbk, $ppnPersen, $pakaiPpn);
+                    $multiplier = ($hitKbk === 'm' && $m3 !== null) ? $m3 : $qty;
+                    // Subtotal = DPP × qty (atau m3), lalu kalikan faktor PPN jika aktif, bulatkan ke integer
+                    if ($pakaiPpn) {
+                        $gross = $dpp * (1 + ($ppnPersen / 100));
+                        $detail->subtotal = max(0, round($multiplier * $gross) - ($qty * $pot));
+                    } else {
+                        $detail->subtotal = max(0, round($multiplier * $dpp) - ($qty * $pot));
+                    }
                 }
 
                 $detail->save();
@@ -312,20 +361,99 @@ class PenjualanCetakController extends Controller
      */
     public function resetItems(Penjualan $record)
     {
-        DetailPenjualan::where('penjualan_id', $record->id)
-            ->update([
+        $details = DetailPenjualan::with('jenisKayu')
+            ->where('penjualan_id', $record->id)
+            ->get();
+
+        $pakaiPpn = (bool) ($record->pakai_ppn ?? false);
+        $ppnPersen = (float) ($record->ppn_persen ?: 11.0);
+
+        foreach ($details as $detail) {
+            $updates = [
                 'custom_nama' => null,
                 'harga'       => null,
                 'potongan'    => 0,
                 'subtotal'    => 0,
-            ]);
+            ];
+
+            if (!empty($detail->ukuran_key) && !empty($detail->id_jenis_kayu)) {
+                $parts = explode('|', $detail->ukuran_key);
+                $tebal = $parts[2] ?? null;
+                if ($tebal !== null && $tebal !== '') {
+                    $tebalStr = ((float) $tebal == (int) $tebal ? (int) $tebal : $tebal) . ' mm';
+                    $namaKayu = $detail->jenisKayu?->nama_kayu ?? '';
+                    $grade = $detail->kw_grade ?? '';
+                    $namaRaw = "Plywood - {$tebalStr} - {$namaKayu} - KW {$grade}";
+                    $updates['nama_barang'] = trim(preg_replace('/\s+/', ' ', $namaRaw));
+                }
+
+                if (count($parts) >= 3) {
+                    [$a, $b, $tebalFloat] = array_map('floatval', $parts);
+                    $matchedUkuranIds = \App\Models\Ukuran::where('tebal', $tebalFloat)
+                        ->where(function ($q) use ($a, $b) {
+                            $q->where(fn ($s) => $s->where('panjang', $a)->where('lebar', $b))
+                              ->orWhere(fn ($s) => $s->where('panjang', $b)->where('lebar', $a));
+                        })
+                        ->pluck('id');
+
+                    $namaKayu = $detail->jenisKayu?->nama_kayu ?? '';
+                    $grade = $detail->kw_grade ?? '';
+                    $jenisBarang = $namaKayu ? \App\Models\JenisBarang::where('nama_jenis_barang', 'like', $namaKayu)->first() : null;
+                    $gradeObj = $grade !== '' ? \App\Models\Grade::whereRaw('LOWER(TRIM(nama_grade)) = ?', [strtolower(trim($grade))])->first() : null;
+
+                    $bshp = null;
+                    if ($matchedUkuranIds->isNotEmpty()) {
+                        $bshp = \App\Models\BarangSetengahJadiHp::whereIn('id_ukuran', $matchedUkuranIds)
+                            ->when($jenisBarang, fn ($q) => $q->where('id_jenis_barang', $jenisBarang->id))
+                            ->when($gradeObj, fn ($q) => $q->where('id_grade', $gradeObj->id))
+                            ->first();
+
+                        if (!$bshp) {
+                            $bshp = \App\Models\BarangSetengahJadiHp::whereIn('id_ukuran', $matchedUkuranIds)
+                                ->when($gradeObj, fn ($q) => $q->where('id_grade', $gradeObj->id))
+                                ->first();
+                        }
+                    }
+
+                    if ($bshp && filled($bshp->harga)) {
+                        $harga = (float) $bshp->harga;
+                        $qty = (float) ($detail->jumlah ?? 0);
+                        $m3 = $detail->custom_m3 !== null ? (float) $detail->custom_m3 : null;
+                        $hitKbk = $detail->hit_kbk ?? 'b';
+                        $multiplier = ($hitKbk === 'm' && $m3 !== null) ? $m3 : $qty;
+
+                        // Harga di master BSHP adalah harga DPP (sebelum PPN)
+                        $hargaDpp = $harga;
+                        $updates['harga']     = $hargaDpp;
+                        $updates['harga_dpp'] = $hargaDpp;
+
+                        // Subtotal = DPP × multiplier × (1 + PPN%), dibulatkan ke integer agar pas
+                        if ($pakaiPpn) {
+                            $gross = $hargaDpp * (1 + ($ppnPersen / 100));
+                            $updates['subtotal'] = max(0, round($multiplier * $gross));
+                        } else {
+                            $updates['subtotal'] = max(0, round($multiplier * $hargaDpp));
+                        }
+                    }
+                }
+            }
+
+            $detail->update($updates);
+        }
+
+        [$items, $grandTotal] = $this->resolvePenjualanItems($record, 'kantor');
+        $ppnPersenTotal = $pakaiPpn ? $ppnPersen : 0;
+        $ppnNominal = round(($grandTotal * $ppnPersenTotal) / 100, 2);
+        $ongkir = (float) ($record->ongkir ?? 0);
+        $totalAkhir = $grandTotal + $ppnNominal + $ongkir;
 
         $record->update([
-            'sub_total' => 0,
-            'total'     => 0,
+            'sub_total'   => $grandTotal,
+            'ppn_nominal' => $ppnNominal,
+            'total'       => $totalAkhir,
         ]);
 
-        return redirect()->back()->with('success', 'Berhasil mereset harga barang.');
+        return redirect()->back()->with('success', 'Berhasil mereset harga dan nama barang ke default.');
     }
 
     /**
