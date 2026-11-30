@@ -25,17 +25,19 @@ class DetailPenjualan extends Model
         'hit_kbk',
         'satuan',
         'harga',
+        'harga_dpp',
         'potongan',
         'subtotal',
         'keterangan',
     ];
 
     protected $casts = [
-        'jumlah' => 'float',
+        'jumlah'    => 'float',
         'custom_m3' => 'float',
-        'harga' => 'decimal:2',
-        'potongan' => 'decimal:2',
-        'subtotal' => 'decimal:2',
+        'harga'     => 'decimal:2',
+        'harga_dpp' => 'decimal:4',
+        'potongan'  => 'decimal:2',
+        'subtotal'  => 'decimal:2',
     ];
 
     public function penjualan(): BelongsTo
