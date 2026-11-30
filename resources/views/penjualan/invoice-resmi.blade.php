@@ -224,9 +224,9 @@
         $tarifPpn = 12; // PPN 12% atas DPP Nilai Lain (11/12 x Harga)
         $hargaJual = (float) $grandTotal;
         $dppNilaiLain = round(($hargaJual * 11) / 12, 2);
-        $ppnNominal = round(($dppNilaiLain * $tarifPpn) / 100);
+        $ppnNominal = round(($dppNilaiLain * $tarifPpn) / 100, 2);
         $ongkir = (float) ($record->ongkir ?? 0);
-        $totalInvoice = $hargaJual + $ppnNominal + $ongkir;
+        $totalInvoice = round($hargaJual + $ppnNominal + $ongkir);
         $fmt = fn($v) => \App\Http\Controllers\PenjualanCetakController::formatRupiah($v);
     @endphp
 
