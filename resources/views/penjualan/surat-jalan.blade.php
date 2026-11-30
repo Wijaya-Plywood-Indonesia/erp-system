@@ -166,7 +166,7 @@
                     <tr>
                         <td style="width: 12%;">No</td>
                         <td style="width: 3%;">:</td>
-                        <td style="width: 45%;">{{ $nota->no_nota }}</td>
+                        <td style="width: 45%;">{{ filled($nota->custom_no_sj) ? $nota->custom_no_sj : 'SJ-' . date('m') . str_pad((int) $nota->no_nota, 2, '0', STR_PAD_LEFT) }}</td>
                         <td style="width: 15%;"></td>
                         <td style="width: 3%;"></td>
                         <td style="width: 22%;"></td>
