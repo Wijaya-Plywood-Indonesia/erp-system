@@ -223,8 +223,7 @@ class DetailPenjualansRelationManager extends RelationManager
                 TextInput::make('nama_barang')
                     ->label('Nama Barang (Tampil di Nota/SJ)')
                     ->required()
-                    ->maxLength(255)
-                    ->visible(fn () => self::isKantor()),
+                    ->maxLength(255),
 
                 TextInput::make('custom_nama')
                     ->label('Nama Khusus Nota Sales (Opsional)')
@@ -426,12 +425,23 @@ class DetailPenjualansRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('nama_barang')
                     ->label('Nama Barang')
+                    ->getStateUsing(function ($record): string {
+                        if (filled($record->nama_barang)) {
+                            return $record->nama_barang;
+                        }
+                        if ($record->id_barang_umum && $record->barangUmum) {
+                            return $record->barangUmum->nama_barang ?? '-';
+                        }
+                        $parts = array_filter([
+                            'Plywood',
+                            $record->ukuran?->nama_ukuran,
+                            $record->jenisKayu?->nama_kayu,
+                            $record->kw ? 'KW ' . $record->kw : null,
+                        ]);
+                        return count($parts) > 1 ? implode(' - ', $parts) : '-';
+                    })
                     ->searchable()
                     ->weight('bold'),
-                TextColumn::make('custom_nama')
-                    ->label('Nama Sales')
-                    ->placeholder('-')
-                    ->visible(fn () => self::isKantor()),
                 TextColumn::make('jumlah')
                     ->label('Qty')
                     ->numeric()
