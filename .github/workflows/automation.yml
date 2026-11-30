@@ -15,6 +15,10 @@ on:
         description: 'Branch atau tag yang di-deploy'
         required: true
         default: staging-kayu
+      run_shield:
+        description: 'Jalankan shield:generate?'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -29,11 +33,14 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
       ref: ${{ steps.m.outputs.ref }}
+      shield: ${{ steps.m.outputs.shield }}
     steps:
       - id: m
         run: |
+          SHIELD=false
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             REF="${{ inputs.ref }}"
+            SHIELD="${{ inputs.run_shield }}"
             case "${{ inputs.target }}" in
               erp-system) T='["erp-system"]' ;;
               erp-wahana) T='["erp-wahana"]' ;;
@@ -42,13 +49,16 @@ jobs:
           else
             REF="${GITHUB_REF_NAME}"
             case "$REF" in
-              staging-kayu|kayu-*)     T='["erp-system"]' ;;
-              staging-wahana|wahana-*) T='["erp-wahana"]' ;;
-              v*)                      T='["erp-system","erp-wahana"]' ;;
+              staging-kayu)            T='["erp-system"]' ;;
+              staging-wahana)          T='["erp-wahana"]' ;;
+              kayu-*)                  T='["erp-system"]';              SHIELD=true ;;
+              wahana-*)                T='["erp-wahana"]';              SHIELD=true ;;
+              v*)                      T='["erp-system","erp-wahana"]'; SHIELD=true ;;
               *) echo "Ref tidak dikenali: $REF"; exit 1 ;;
             esac
           fi
           echo "ref=$REF" >> $GITHUB_OUTPUT
+          echo "shield=$SHIELD" >> $GITHUB_OUTPUT
           echo "matrix={\"target\":$T}" >> $GITHUB_OUTPUT
 
   deploy:
@@ -64,13 +74,14 @@ jobs:
         env:
           APP_DIR: ${{ matrix.target }}
           GIT_REF: ${{ needs.plan.outputs.ref }}
+          RUN_SHIELD: ${{ needs.plan.outputs.shield }}
           APP_SERVICE: app
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: APP_DIR,GIT_REF,APP_SERVICE
+          envs: APP_DIR,GIT_REF,APP_SERVICE,RUN_SHIELD
           script_stop: true
           script: |
             set -euo pipefail
@@ -89,7 +100,13 @@ jobs:
             run composer install --no-dev --optimize-autoloader --no-interaction
             run php artisan migrate --force
             run php artisan route:clear
-            run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
+
+            if [ "$RUN_SHIELD" = "true" ]; then
+              run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
+            else
+              echo "Skip shield:generate"
+            fi
+
             run php artisan optimize
             run php artisan queue:restart
 
