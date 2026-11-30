@@ -271,7 +271,7 @@
                                 $footColCount = $jenis === 'sales' ? ($hasM3 ? 9 : 8) : ($hasM3 ? 7 : 6);
                                 $pakaiPpnVal = $record->pakai_ppn ?? true;
                                 $ppnPersenVal = $pakaiPpnVal ? (float) ($record->ppn_persen ?: 11) : 0;
-                                $ppnNominalVal = round(($grandTotal * $ppnPersenVal) / 100, 2);
+                                $ppnNominalVal = round(($grandTotal * $ppnPersenVal) / 100);
                                 $ongkirVal = (float) ($record->ongkir ?? 0);
                                 $totalWithPpn = $grandTotal + $ppnNominalVal + $ongkirVal;
                             @endphp
