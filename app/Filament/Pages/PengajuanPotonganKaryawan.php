@@ -400,10 +400,13 @@ class PengajuanPotonganKaryawan extends Page implements HasForms
             ->get(['id', 'kode_pegawai', 'nama_pegawai'])
             ->keyBy('kode_pegawai');
 
-        $mapped = $rows->groupBy('kode_pegawai')->map(function ($group) use ($potonganService, $weeklyPotonganMaps, $pegawaiMap) {
+        $todayPotonganMap = $weeklyPotonganMaps[$tanggal] ?? $potonganService->getPotonganMap($tanggal);
+
+        $mapped = $rows->groupBy('kode_pegawai')->map(function ($group) use ($potonganService, $weeklyPotonganMaps, $todayPotonganMap, $pegawaiMap) {
             $first = $group->first();
             $kodePegawai = $first['kode_pegawai'];
             $first['divisi'] = $group->pluck('divisi')->unique()->implode(', ');
+            $first['potongan_harian'] = $potonganService->resolvePotongan($todayPotonganMap, $kodePegawai);
 
             $pegawaiModel = $pegawaiMap->get($kodePegawai);
             if ($pegawaiModel) {
@@ -444,11 +447,6 @@ class PengajuanPotonganKaryawan extends Page implements HasForms
             $rows = $rows->filter(fn ($row) => str_contains(strtolower($row['divisi'] ?? ''), $needle));
         }
 
-        // Filter Hanya Potongan (> 0)
-        if ($this->filterHanyaPotongan) {
-            $rows = $rows->filter(fn ($row) => (float) ($row['potongan_harian'] ?? 0) > 0);
-        }
-
         if ($rows->isEmpty()) {
             return collect();
         }
@@ -461,11 +459,18 @@ class PengajuanPotonganKaryawan extends Page implements HasForms
             ->get()
             ->groupBy('kode_pegawai');
 
-        return $rows->map(function ($row) use ($pengajuans) {
+        $rows = $rows->map(function ($row) use ($pengajuans) {
             $row['pengajuan'] = $pengajuans->get($row['kode_pegawai'])?->last();
 
             return $row;
-        })->values();
+        });
+
+        // Filter Hanya Potongan (> 0), tetap tampilkan yang sudah punya pengajuan (termasuk yang sudah di-ACC/anulir ke 0)
+        if ($this->filterHanyaPotongan) {
+            $rows = $rows->filter(fn ($row) => (float) ($row['potongan_harian'] ?? 0) > 0 || $row['pengajuan'] !== null);
+        }
+
+        return $rows->values();
     }
 
     /**
