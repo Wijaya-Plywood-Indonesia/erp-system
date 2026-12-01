@@ -15,10 +15,6 @@ on:
         description: 'Branch atau tag yang di-deploy'
         required: true
         default: staging-kayu
-      run_shield:
-        description: 'Jalankan shield:generate?'
-        type: boolean
-        default: false
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -36,30 +32,38 @@ jobs:
       shield: ${{ steps.m.outputs.shield }}
     steps:
       - id: m
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_REF: ${{ inputs.ref }}
+          IN_TARGET: ${{ inputs.target }}
         run: |
-          SHIELD=false
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            REF="${{ inputs.ref }}"
-            SHIELD="${{ inputs.run_shield }}"
-            case "${{ inputs.target }}" in
+          set -eu
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            REF="$IN_REF"
+            case "$IN_TARGET" in
               erp-system) T='["erp-system"]' ;;
               erp-wahana) T='["erp-wahana"]' ;;
               *)          T='["erp-system","erp-wahana"]' ;;
             esac
           else
-            REF="${GITHUB_REF_NAME}"
+            REF="$GITHUB_REF_NAME"
             case "$REF" in
-              staging-kayu)            T='["erp-system"]' ;;
-              staging-wahana)          T='["erp-wahana"]' ;;
-              kayu-*)                  T='["erp-system"]';              SHIELD=true ;;
-              wahana-*)                T='["erp-wahana"]';              SHIELD=true ;;
-              v*)                      T='["erp-system","erp-wahana"]'; SHIELD=true ;;
+              staging-kayu|kayu-*)     T='["erp-system"]' ;;
+              staging-wahana|wahana-*) T='["erp-wahana"]' ;;
+              v*)                      T='["erp-system","erp-wahana"]' ;;
               *) echo "Ref tidak dikenali: $REF"; exit 1 ;;
             esac
           fi
-          echo "ref=$REF" >> $GITHUB_OUTPUT
-          echo "shield=$SHIELD" >> $GITHUB_OUTPUT
-          echo "matrix={\"target\":$T}" >> $GITHUB_OUTPUT
+
+          # Shield hanya untuk rilis (ref berupa tag)
+          case "$REF" in
+            v*|kayu-*|wahana-*) SHIELD=true ;;
+            *)                  SHIELD=false ;;
+          esac
+
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "shield=$SHIELD" >> "$GITHUB_OUTPUT"
+          echo "matrix={\"target\":$T}" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: plan
@@ -76,17 +80,19 @@ jobs:
           GIT_REF: ${{ needs.plan.outputs.ref }}
           RUN_SHIELD: ${{ needs.plan.outputs.shield }}
           APP_SERVICE: app
+          SHIELD_PANEL: admin   # samakan dengan ->id('...') di PanelProvider
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          envs: APP_DIR,GIT_REF,APP_SERVICE,RUN_SHIELD
+          envs: APP_DIR,GIT_REF,APP_SERVICE,RUN_SHIELD,SHIELD_PANEL
           script_stop: true
           script: |
-            set -euo pipefail
+            set -euxo pipefail
             cd "$HOME/apps/$APP_DIR"
 
+            # 1. Ambil kode
             git fetch --all --tags --prune
             if git show-ref --verify --quiet "refs/remotes/origin/$GIT_REF"; then
               git checkout "$GIT_REF"
@@ -97,18 +103,22 @@ jobs:
 
             run() { docker compose exec -T "$APP_SERVICE" "$@"; }
 
-            run composer install --no-dev --optimize-autoloader --no-interaction
+            # 2. Migrasi dulu (vendor masih versi lama, app tetap jalan)
             run php artisan migrate --force
-            run php artisan route:clear
 
+            # 3. Composer install setelah migrate
+            run composer install --no-dev --optimize-autoloader --no-interaction
+
+            # 4. Shield hanya saat rilis
             if [ "$RUN_SHIELD" = "true" ]; then
-              run php artisan shield:generate --all --panel=admin   # sesuaikan ID panel
+              echo ">> Rilis: jalankan shield:generate"
+              run php artisan shield:generate --all --panel="$SHIELD_PANEL" --no-interaction
             else
-              echo "Skip shield:generate"
+              echo ">> Bukan rilis: skip shield:generate"
             fi
 
+            # 5. Cache ulang (langsung menimpa cache lama)
             run php artisan optimize
-            run php artisan queue:restart
 
             echo "Deploy $APP_DIR ($GIT_REF) selesai"
 
