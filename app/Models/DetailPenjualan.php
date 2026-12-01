@@ -77,13 +77,13 @@ class DetailPenjualan extends Model
             [, $grandTotal] = $controller->resolvePenjualanItems($penjualan, 'kantor');
             $pakaiPpn = (bool) ($penjualan->pakai_ppn ?? false);
             $ppnPersen = $pakaiPpn ? (float) ($penjualan->ppn_persen ?: 11) : 0;
-            $ppnNominal = round(($grandTotal * $ppnPersen) / 100);
+            $ppnNominal = ($grandTotal * $ppnPersen) / 100;
             $ongkir = (float) ($penjualan->ongkir ?? 0);
 
             $penjualan->updateQuietly([
                 'sub_total' => $grandTotal,
                 'ppn_nominal' => $ppnNominal,
-                'total' => $grandTotal + $ppnNominal + $ongkir,
+                'total' => round($grandTotal + $ppnNominal + $ongkir),
             ]);
         };
 
