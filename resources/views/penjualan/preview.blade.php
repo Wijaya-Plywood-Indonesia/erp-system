@@ -540,6 +540,17 @@
 
         // ── Kalkulasi kor ────────────────────────────────────────────────────
         function hitungSubtotalDariHarga(dpp, multiplier, potongan, qty) {
+            if (PAKAI_PPN) {
+                const factors = [...new Set([1 + PPN_PERSEN / 100, 1.11, 1.12])];
+                for (const f of factors) {
+                    if (f <= 1) continue;
+                    const inc = dpp * f;
+                    const roundInc = Math.round(inc);
+                    if (Math.abs(inc - roundInc) < 0.05) {
+                        return Math.max(0, (multiplier * roundInc) / f - potongan * qty);
+                    }
+                }
+            }
             return Math.max(0, dpp * multiplier - potongan * qty);
         }
 
