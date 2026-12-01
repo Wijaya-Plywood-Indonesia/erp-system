@@ -527,27 +527,25 @@
             return Math.round(val).toLocaleString('id-ID');
         }
 
-        /** Format rupiah dengan desimal koma-koma: 117117.1234 → "117.117,1234" */
+        /** Format rupiah dengan desimal koma-koma (maks 2 desimal): 117117.12 → "117.117,12" */
         function fmtRpDecimal(val) {
             if (val === 0) return '0';
-            const rounded = Math.round(val * 10000) / 10000;
+            const rounded = Math.round(val * 100) / 100;
             const intPart = Math.trunc(rounded);
-            const dec     = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 10000);
-            const decStr  = dec > 0 ? String(dec).replace(/0+$/, '') : '';
+            const dec     = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 100);
+            const decStr  = dec > 0 ? String(dec).padStart(2, '0').replace(/0+$/, '') : '';
             const intFmt  = intPart.toLocaleString('id-ID');
             return decStr ? intFmt + ',' + decStr : intFmt;
         }
 
         // ── Kalkulasi kor ────────────────────────────────────────────────────
         function hitungSubtotalDariHarga(dpp, multiplier, potongan, qty) {
-            const f = PAKAI_PPN ? (1 + PPN_PERSEN / 100) : 1;
-            return Math.max(0, dpp * f * multiplier - potongan * qty);
+            return Math.max(0, dpp * multiplier - potongan * qty);
         }
 
         function hitungHargaDariSubtotal(subtotal, multiplier, potongan, qty) {
             if (multiplier <= 0) return 0;
-            const f = PAKAI_PPN ? (1 + PPN_PERSEN / 100) : 1;
-            return (subtotal + potongan * qty) / (f * multiplier);
+            return (subtotal + potongan * qty) / multiplier;
         }
 
         // ── Ambil data row ────────────────────────────────────────────────────
@@ -640,10 +638,10 @@
             } else {
                 // Tampilkan angka mentah: tanpa titik ribuan, desimal pakai koma
                 // Misal 117117.1234 → "117117,1234"
-                const rounded = Math.round(val * 10000) / 10000;
+                const rounded = Math.round(val * 100) / 100;
                 const intPart = Math.trunc(rounded);
-                const dec = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 10000);
-                const decStr = dec > 0 ? ',' + String(dec).replace(/0+$/, '') : '';
+                const dec = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 100);
+                const decStr = dec > 0 ? ',' + String(dec).padStart(2, '0').replace(/0+$/, '') : '';
                 e.target.value = String(intPart) + decStr;
             }
             e.target.select();
@@ -654,10 +652,10 @@
             if (val === 0) {
                 e.target.value = '';
             } else {
-                const rounded = Math.round(val * 10000) / 10000;
+                const rounded = Math.round(val * 100) / 100;
                 const intPart = Math.trunc(rounded);
-                const dec = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 10000);
-                const decStr = dec > 0 ? ',' + String(dec).replace(/0+$/, '') : '';
+                const dec = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 100);
+                const decStr = dec > 0 ? ',' + String(dec).padStart(2, '0').replace(/0+$/, '') : '';
                 e.target.value = String(intPart) + decStr;
             }
             e.target.select();
@@ -770,8 +768,8 @@
                         const val = parseRp(inp.value);
                         // Kirim sebagai angka mentah (server parseRupiahInput bisa handle)
                         if (inp.classList.contains('inp-harga') || inp.classList.contains('inp-subtotal')) {
-                            // Harga & subtotal: kirim dengan desimal titik jika ada
-                            const rounded = Math.round(val * 10000) / 10000;
+                            // Harga & subtotal: kirim dengan desimal titik maks 2 angka
+                            const rounded = Math.round(val * 100) / 100;
                             inp.value = String(rounded);
                         } else {
                             inp.value = String(Math.round(val));
