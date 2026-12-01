@@ -55,7 +55,7 @@ jobs:
             esac
           fi
 
-          # Shield hanya untuk rilis (ref berupa tag), apa pun pemicunya
+          # Shield hanya untuk rilis (ref berupa tag)
           case "$REF" in
             v*|kayu-*|wahana-*) SHIELD=true ;;
             *)                  SHIELD=false ;;
@@ -87,11 +87,11 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
           envs: APP_DIR,GIT_REF,APP_SERVICE,RUN_SHIELD,SHIELD_PANEL
-          script_stop: true
           script: |
             set -euxo pipefail
             cd "$HOME/apps/$APP_DIR"
 
+            # 1. Ambil kode
             git fetch --all --tags --prune
             if git show-ref --verify --quiet "refs/remotes/origin/$GIT_REF"; then
               git checkout "$GIT_REF"
@@ -102,10 +102,13 @@ jobs:
 
             run() { docker compose exec -T "$APP_SERVICE" "$@"; }
 
-            run composer install --no-dev --optimize-autoloader --no-interaction
+            # 2. Migrasi
             run php artisan migrate --force
-            run php artisan optimize:clear
 
+            # 3. Composer install
+            run composer install --no-dev --optimize-autoloader --no-interaction
+
+            # 4. Shield hanya saat rilis
             if [ "$RUN_SHIELD" = "true" ]; then
               echo ">> Rilis: jalankan shield:generate"
               run php artisan shield:generate --all --panel="$SHIELD_PANEL" --no-interaction
@@ -113,8 +116,8 @@ jobs:
               echo ">> Bukan rilis: skip shield:generate"
             fi
 
+            # 5. Cache ulang
             run php artisan optimize
-            run php artisan queue:restart
 
             echo "Deploy $APP_DIR ($GIT_REF) selesai"
 
