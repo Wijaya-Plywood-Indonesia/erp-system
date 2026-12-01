@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\Penjualans\Tables;
 
+use App\Http\Controllers\PenjualanCetakController;
 use App\Models\Penjualan;
+use App\Services\Akuntansi\PenjualanSyncService;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -46,7 +48,7 @@ class PenjualansTable
 
                 TextColumn::make('total')
                     ->label('Total Penjualan')
-                    ->formatStateUsing(fn ($state) => $state !== null ? 'Rp ' . \App\Http\Controllers\PenjualanCetakController::formatRupiah($state) : null)
+                    ->formatStateUsing(fn ($state) => $state !== null ? 'Rp '.PenjualanCetakController::formatRupiah($state) : null)
                     ->sortable()
                     ->alignRight()
                     ->visible($isKantor),
@@ -85,44 +87,17 @@ class PenjualansTable
             ->defaultGroup('tanggal')
             ->defaultSort('created_at', 'desc')
             ->recordActions([
-                // 1. INPUT HARGA / NOTA KANTOR (ORANG KANTOR)
-                Action::make('notaKantor')
-                    ->label('Nota Kantor & Harga')
-                    ->icon('heroicon-o-building-office')
+                // 1. PREVIEW & CETAK (NOTA KANTOR / SALES, SJ, INVOICE)
+                Action::make('previewNota')
+                    ->label('Preview & Cetak')
+                    ->icon('heroicon-o-printer')
                     ->color('success')
-                    ->tooltip('Input harga nota kantor dan kirim ke Akuntansi')
+                    ->tooltip('Preview, edit harga, dan cetak Nota / SJ / Invoice')
                     ->url(fn (Penjualan $record) => route('penjualan.preview', ['record' => $record->id, 'jenis' => 'kantor']))
                     ->openUrlInNewTab()
                     ->visible(fn () => (bool) auth()->user()?->hasAnyRole(['edmeros', 'super_admin', 'Super Admin'])),
 
-                // 2. INPUT HARGA / NOTA SALES (ORANG KANTOR)
-                Action::make('notaSales')
-                    ->label('Nota Sales')
-                    ->icon('heroicon-o-shopping-bag')
-                    ->color('#8b5cf6')
-                    ->tooltip('Input harga & potongan sales, kirim ke Akuntansi')
-                    ->url(fn (Penjualan $record) => route('penjualan.preview', ['record' => $record->id, 'jenis' => 'sales']))
-                    ->openUrlInNewTab()
-                    ->visible(fn () => (bool) auth()->user()?->hasAnyRole(['edmeros', 'super_admin', 'Super Admin'])),
-
-                // 3. CETAK SURAT JALAN (SJ)
-                Action::make('suratJalan')
-                    ->label('Surat Jalan')
-                    ->icon('heroicon-o-truck')
-                    ->color('warning')
-                    ->url(fn (Penjualan $record) => route('penjualan.surat-jalan', ['record' => $record->id]))
-                    ->openUrlInNewTab(),
-
-                // 4. CETAK INVOICE RESMI (Jika pakai PPN)
-                Action::make('invoiceResmi')
-                    ->label('Invoice')
-                    ->icon('heroicon-o-document-text')
-                    ->color('primary')
-                    ->visible(fn (Penjualan $record) => (bool) $record->pakai_ppn && (bool) auth()->user()?->hasAnyRole(['edmeros', 'super_admin', 'Super Admin']))
-                    ->url(fn (Penjualan $record) => route('penjualan.invoice-resmi', ['record' => $record->id]))
-                    ->openUrlInNewTab(),
-
-                // 5. SYNC MANUAL KE AKUNTANSI (Hanya muncul jika sudah divalidasi)
+                // 3. SYNC MANUAL KE AKUNTANSI (Hanya muncul jika sudah divalidasi)
                 Action::make('syncAkuntansi')
                     ->label('Kirim Ulang Akuntansi')
                     ->icon('heroicon-o-arrow-path')
@@ -131,7 +106,7 @@ class PenjualansTable
                     ->requiresConfirmation()
                     ->action(function (Penjualan $record) {
                         try {
-                            $controller = app(\App\Http\Controllers\PenjualanCetakController::class);
+                            $controller = app(PenjualanCetakController::class);
                             [$resolvedItems, $grandTotal] = $controller->resolvePenjualanItems($record, 'kantor');
 
                             // Pastikan header total di ERP sinkron dengan grandTotal sebelum dikirim
@@ -142,28 +117,28 @@ class PenjualansTable
                             $totalAkhir = $grandTotal + $ppnNominal + $ongkir;
 
                             $record->update([
-                                'sub_total'   => $grandTotal,
+                                'sub_total' => $grandTotal,
                                 'ppn_nominal' => $ppnNominal,
-                                'total'       => $totalAkhir,
+                                'total' => $totalAkhir,
                             ]);
 
-                            $syncService = app(\App\Services\Akuntansi\PenjualanSyncService::class);
+                            $syncService = app(PenjualanSyncService::class);
                             $result = $syncService->kirimPenjualan($record, $resolvedItems, $grandTotal);
 
                             if ($result['success']) {
                                 $record->update([
                                     'status_sync_akuntansi' => 'synced',
-                                    'sync_response'         => json_encode($result['data'] ?? []),
+                                    'sync_response' => json_encode($result['data'] ?? []),
                                 ]);
                                 Notification::make()
                                     ->title('Sinkronisasi Berhasil')
-                                    ->body('Penjualan ' . $record->no_nota . ' berhasil dikirim ke web Akuntansi!')
+                                    ->body('Penjualan '.$record->no_nota.' berhasil dikirim ke web Akuntansi!')
                                     ->success()
                                     ->send();
                             } else {
                                 $record->update([
                                     'status_sync_akuntansi' => 'failed',
-                                    'sync_response'         => $result['message'] ?? 'Error',
+                                    'sync_response' => $result['message'] ?? 'Error',
                                 ]);
                                 Notification::make()
                                     ->title('Sinkronisasi Gagal')

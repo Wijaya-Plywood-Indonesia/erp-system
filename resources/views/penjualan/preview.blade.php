@@ -98,6 +98,14 @@
                     </div>
 
                     <div class="mb-3">
+                        <label for="custom_no_sj" class="block text-xs font-semibold text-gray-700 mb-1">
+                            Nomor Surat Jalan (Custom)
+                        </label>
+                        <input type="text" id="custom_no_sj" name="custom_no_sj" value="{{ $record->custom_no_sj ?? ('SJ-' . date('m') . str_pad((int) $record->no_nota, 2, '0', STR_PAD_LEFT)) }}" class="w-full md:w-1/2 text-xs rounded-md border-gray-300 shadow-sm py-1.5 px-3 bg-white border" placeholder="Contoh: SJ 9977 atau 0017">
+                        <p class="text-xs text-gray-500 mt-1">Dapat diubah sebelum mencetak Surat Jalan PPN (tidak mengubah No. Nota di tabel utama).</p>
+                    </div>
+
+                    <div class="mb-3">
                         <label for="no_invoice_resmi" class="block text-xs font-semibold text-gray-700 mb-1">Nomor Invoice Resmi</label>
                         <input type="text" id="no_invoice_resmi" name="no_invoice_resmi" value="{{ $record->no_invoice_resmi ?? ('INV/WP/' . ($record->tanggal ? $record->tanggal->format('m/Y') : date('m/Y')) . '/' . $record->no_nota) }}" class="w-full text-xs rounded-md border-gray-300 shadow-sm py-1.5 px-3 bg-white border">
                     </div>
@@ -147,8 +155,11 @@
                     <button type="submit" id="btnInvoiceResmi" name="cetak_action" value="invoice_resmi" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition {{ ($record->pakai_ppn ?? false) ? '' : 'hidden' }}">
                         Cetak Invoice Resmi
                     </button>
-                    <button type="submit" name="cetak_action" value="nota" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition">
-                        Cetak Nota
+                    <button type="submit" id="btnNotaKantor" name="cetak_action" value="nota_kantor" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition {{ ($record->pakai_ppn ?? false) ? 'hidden' : '' }}">
+                        Cetak Nota Kantor
+                    </button>
+                    <button type="submit" id="btnNotaSales" name="cetak_action" value="nota_sales" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-violet-600 hover:bg-violet-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-violet-500 transition {{ ($record->pakai_ppn ?? false) ? 'hidden' : '' }}">
+                        Cetak Nota Sales
                     </button>
                     <button type="submit" name="cetak_action" value="sj" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 transition">
                         Cetak SJ
@@ -200,7 +211,11 @@
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             @forelse ($items as $index => $item)
-                                <tr class="hover:bg-gray-50">
+                                <tr class="hover:bg-gray-50"
+                                    data-detail-id="{{ $item->id_detail ?? '' }}"
+                                    data-qty="{{ $item->qty }}"
+                                    data-m3="{{ $item->m3 ?? 'null' }}"
+                                    data-hitkbk="{{ $item->hit_kbk ?? 'b' }}">
                                     <td class="py-2.5 px-3 text-center text-gray-500">{{ $index + 1 }}</td>
                                     <td class="py-2.5 px-3 font-medium text-gray-900">
                                         @if(isset($item->id_detail) && $item->id_detail)
@@ -226,7 +241,7 @@
                                     </td>
                                     <td class="py-2.5 px-3 text-right text-gray-900">
                                         @if(isset($item->id_detail) && $item->id_detail)
-                                            <input type="text" name="items[{{ $item->id_detail }}][harga]" value="{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}" class="w-full text-right border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-2 py-1">
+                                            <input type="text" name="items[{{ $item->id_detail }}][harga]" value="{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}" class="inp-harga w-full text-right border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-2 py-1">
                                         @else
                                             {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}
                                         @endif
@@ -234,7 +249,7 @@
                                     @if($jenis === 'sales')
                                     <td class="py-2.5 px-3 text-right text-gray-500">
                                         @if(isset($item->id_detail) && $item->id_detail)
-                                            <input type="text" name="items[{{ $item->id_detail }}][potongan]" value="{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->potongan ?? 0) }}" class="w-full text-right border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-2 py-1">
+                                            <input type="text" name="items[{{ $item->id_detail }}][potongan]" value="{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->potongan ?? 0) }}" class="inp-potongan w-full text-right border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-2 py-1">
                                         @else
                                             {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->potongan ?? 0) }}
                                         @endif
@@ -245,7 +260,7 @@
                                     @endif
                                     <td class="py-2.5 px-3 text-right font-semibold text-gray-900">
                                         @if(isset($item->id_detail) && $item->id_detail)
-                                            <input type="text" name="items[{{ $item->id_detail }}][subtotal]" value="{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}" class="w-full text-right border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-2 py-1 font-semibold" title="Subtotal dapat diedit langsung jika ada pembulatan desimal khusus">
+                                            <input type="text" name="items[{{ $item->id_detail }}][subtotal]" value="{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}" class="inp-subtotal w-full text-right border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-2 py-1 font-semibold" title="Subtotal dapat diedit langsung jika ada pembulatan desimal khusus">
                                         @else
                                             {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}
                                         @endif
@@ -267,18 +282,18 @@
                                 $footColCount = $jenis === 'sales' ? ($hasM3 ? 9 : 8) : ($hasM3 ? 7 : 6);
                                 $pakaiPpnVal = $record->pakai_ppn ?? true;
                                 $ppnPersenVal = $pakaiPpnVal ? (float) ($record->ppn_persen ?: 11) : 0;
-                                $ppnNominalVal = round(($grandTotal * $ppnPersenVal) / 100, 2);
+                                $ppnNominalVal = round(($grandTotal * $ppnPersenVal) / 100);
                                 $ongkirVal = (float) ($record->ongkir ?? 0);
                                 $totalWithPpn = $grandTotal + $ppnNominalVal + $ongkirVal;
                             @endphp
                             <tr class="bg-gray-50 font-bold text-gray-700 border-t-2 border-gray-200">
                                 <td colspan="{{ $footColCount }}" class="py-2.5 px-3 text-right uppercase text-xs">Subtotal:</td>
-                                <td class="py-2.5 px-3 text-right text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($grandTotal) }}</td>
+                                <td class="py-2.5 px-3 text-right text-gray-900"><span id="footer-grand-total">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($grandTotal) }}</span></td>
                             </tr>
                             @if($ppnPersenVal > 0)
                             <tr class="bg-gray-50 font-semibold text-gray-600 border-t border-gray-200">
-                                <td colspan="{{ $footColCount }}" class="py-2 px-3 text-right text-xs">PPN ({{ $ppnPersenVal }}%):</td>
-                                <td class="py-2 px-3 text-right text-emerald-700">+ {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($ppnNominalVal) }}</td>
+                                <td colspan="{{ $footColCount }}" class="py-2 px-3 text-right text-xs">PPN (12%):</td>
+                                <td class="py-2 px-3 text-right text-emerald-700"><span id="footer-ppn">+ {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($ppnNominalVal) }}</span></td>
                             </tr>
                             @endif
                             @if($ongkirVal > 0)
@@ -290,12 +305,12 @@
                             @if($ppnPersenVal > 0 || $ongkirVal > 0)
                             <tr class="bg-indigo-50 font-extrabold text-gray-900 border-t-2 border-indigo-200">
                                 <td colspan="{{ $footColCount }}" class="py-3 px-3 text-right uppercase text-sm text-indigo-900">Total Akhir:</td>
-                                <td class="py-3 px-3 text-right text-indigo-700 text-base">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($totalWithPpn) }}</td>
+                                <td class="py-3 px-3 text-right text-indigo-700 text-base"><span id="footer-total">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($totalWithPpn) }}</span></td>
                             </tr>
                             @else
                             <tr class="bg-gray-50 font-bold text-gray-900 border-t-2 border-gray-200">
                                 <td colspan="{{ $footColCount }}" class="py-3 px-3 text-right uppercase">Total:</td>
-                                <td class="py-3 px-3 text-right text-indigo-700 text-base">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($grandTotal) }}</td>
+                                <td class="py-3 px-3 text-right text-indigo-700 text-base"><span id="footer-total">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($grandTotal) }}</span></td>
                             </tr>
                             @endif
                         </tfoot>
@@ -316,7 +331,449 @@
                 @csrf
             </form>
         </div>
+
+        <div id="previewNonPpn" class="{{ ($record->pakai_ppn ?? false) ? 'hidden' : '' }}">
+        <!-- Preview Barang: Nota Kantor -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">Preview Barang - Nota Kantor</h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Nota Kantor</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            <th class="py-2.5 px-3 w-12 text-center">No</th>
+                            <th class="py-2.5 px-3">Nama Barang</th>
+                            <th class="py-2.5 px-3 text-center w-24">Satuan</th>
+                            <th class="py-2.5 px-3 text-right w-20">Qty</th>
+                            <th class="py-2.5 px-3 text-right w-32">Harga</th>
+                            <th class="py-2.5 px-3 text-right w-36">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($itemsKantor ?? [] as $index => $item)
+                            <tr class="hover:bg-gray-50">
+                                <td class="py-2 px-3 text-center text-gray-500">{{ $index + 1 }}</td>
+                                <td class="py-2 px-3 font-medium text-gray-900">{{ $item->nama_barang }}</td>
+                                <td class="py-2 px-3 text-center text-gray-600">{{ $item->satuan }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ number_format($item->qty) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}</td>
+                                <td class="py-2 px-3 text-right font-semibold text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="py-4 text-center text-gray-400">Tidak ada item.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Preview Barang: Nota Sales -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">Preview Barang - Nota Sales</h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Nota Sales</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            <th class="py-2.5 px-3 w-12 text-center">No</th>
+                            <th class="py-2.5 px-3">Nama Barang</th>
+                            <th class="py-2.5 px-3 text-center w-24">Satuan</th>
+                            <th class="py-2.5 px-3 text-right w-20">Qty</th>
+                            <th class="py-2.5 px-3 text-right w-32">Harga</th>
+                            <th class="py-2.5 px-3 text-right w-24">Pot/pcs</th>
+                            <th class="py-2.5 px-3 text-right w-36">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($itemsSales ?? [] as $index => $item)
+                            <tr class="hover:bg-gray-50">
+                                <td class="py-2 px-3 text-center text-gray-500">{{ $index + 1 }}</td>
+                                <td class="py-2 px-3 font-medium text-gray-900">{{ $item->nama_barang }}</td>
+                                <td class="py-2 px-3 text-center text-gray-600">{{ $item->satuan }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ number_format($item->qty) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-500">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->potongan ?? 0) }}</td>
+                                <td class="py-2 px-3 text-right font-semibold text-gray-900">{{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="py-4 text-center text-gray-400">Tidak ada item.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        </div>
+
+        <!-- Preview Barang: Item Invoice (Tampil jika PPN aktif) -->
+        @php
+            $invHargaJual = (float) $grandTotal;
+            $invDppNilaiLain = round(($invHargaJual * 11) / 12, 2);
+            $invPpnNominal = round(($invDppNilaiLain * 12) / 100, 2);
+            $invOngkir = (float) ($record->ongkir ?? 0);
+            $invTotal = round($invHargaJual + $invPpnNominal + $invOngkir);
+        @endphp
+        <div id="previewInvoice" class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6 {{ ($record->pakai_ppn ?? false) ? '' : 'hidden' }}">
+            <div class="flex justify-between items-center mb-3 pb-2 border-b border-gray-100">
+                <h2 class="text-base font-bold text-gray-900">Preview Item Invoice</h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">Invoice Resmi</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            <th class="py-2.5 px-3 w-16 text-center">No urut</th>
+                            <th class="py-2.5 px-3">Nama Barang Kena Pajak</th>
+                            <th class="py-2.5 px-3 text-right w-24">Banyak<br><span class="text-[10px] font-normal">(LB)</span></th>
+                            <th class="py-2.5 px-3 text-right w-32">Harga Satuan</th>
+                            <th class="py-2.5 px-3 text-right w-36">Jumlah</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @forelse ($itemsKantor ?? [] as $index => $item)
+                            <tr class="hover:bg-gray-50">
+                                <td class="py-2 px-3 text-center text-gray-500">{{ $index + 1 }}</td>
+                                <td class="py-2 px-3 font-medium text-gray-900">{{ $item->nama_barang }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">{{ number_format($item->qty) }}</td>
+                                <td class="py-2 px-3 text-right text-gray-900">Rp {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->harga) }}</td>
+                                <td class="py-2 px-3 text-right font-semibold text-gray-900">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($item->subtotal) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="py-4 text-center text-gray-400">Tidak ada item.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot class="border-t-2 border-gray-200 text-sm">
+                        <tr class="bg-gray-50 font-semibold text-gray-700">
+                            <td colspan="4" class="py-2 px-3 text-right">Harga</td>
+                            <td class="py-2 px-3 text-right text-gray-900">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invHargaJual) }}</td>
+                        </tr>
+                        <tr class="bg-gray-50 text-gray-600 border-t border-gray-200">
+                            <td colspan="4" class="py-2 px-3 text-right">DPP Nilai Lain</td>
+                            <td class="py-2 px-3 text-right">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invDppNilaiLain) }}</td>
+                        </tr>
+                        <tr class="bg-gray-50 text-gray-600 border-t border-gray-200">
+                            <td colspan="4" class="py-2 px-3 text-right">PPN 12%</td>
+                            <td class="py-2 px-3 text-right">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invPpnNominal) }}</td>
+                        </tr>
+                        <tr class="bg-blue-50 font-bold text-gray-900 border-t-2 border-blue-200">
+                            <td colspan="4" class="py-2.5 px-3 text-right">Total</td>
+                            <td class="py-2.5 px-3 text-right text-blue-700">Rp. {{ \App\Http\Controllers\PenjualanCetakController::formatRupiah($invTotal) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
     </div>
+
+    <!-- Script kalkulasi realtime client-side -->
+    <script>
+    (function () {
+        // ── Konfigurasi dari server ──────────────────────────────────────────
+        const PAKAI_PPN   = {{ ($record->pakai_ppn ?? false) ? 'true' : 'false' }};
+        const PPN_PERSEN  = {{ (float) ($record->ppn_persen ?: 11) }};
+
+        // ── Helpers ──────────────────────────────────────────────────────────
+
+        /**
+         * Parse angka dari input user.
+         * Simpan nilai mentah (raw) di dataset.rawValue saat focus,
+         * sehingga saat blur kita pakai nilai itu — bukan string berformat.
+         *
+         * Format yang didukung:
+         *   "1.234.567"       → 1234567   (ribuan pakai titik, tanpa desimal)
+         *   "1.234.567,89"    → 1234567.89
+         *   "117117,1234"     → 117117.1234
+         *   "117117.1234"     → 117117.1234  (titik desimal, tanpa ribuan)
+         *   "117.117"         → 117117  (titik ribuan — 3 digit setelah titik terakhir)
+         */
+        function parseRp(str) {
+            if (str === null || str === undefined || str === '') return 0;
+            str = String(str).trim().replace(/\s/g, '');
+            if (str === '') return 0;
+
+            const hasComma = str.includes(',');
+
+            if (hasComma) {
+                // Format ID: titik = ribuan, koma = desimal
+                // "1.234.567,89" → "1234567.89"
+                str = str.replace(/\./g, '').replace(',', '.');
+            } else {
+                // Tidak ada koma. Cek apakah titik adalah pemisah ribuan.
+                const dotIdx   = str.lastIndexOf('.');
+                if (dotIdx !== -1) {
+                    const afterDot = str.substring(dotIdx + 1);
+                    // Jika setelah titik terakhir tepat 3 digit → semua titik adalah ribuan
+                    if (afterDot.length === 3 && /^\d+$/.test(afterDot)) {
+                        str = str.replace(/\./g, '');   // hapus semua titik ribuan
+                    }
+                    // selain itu: titik terakhir dianggap desimal (tidak diubah)
+                }
+            }
+
+            return parseFloat(str.replace(/[^\d.\-]/g, '')) || 0;
+        }
+
+        /** Format integer rupiah: 1234567 → "1.234.567" */
+        function fmtRp(val) {
+            return Math.round(val).toLocaleString('id-ID');
+        }
+
+        /** Format rupiah dengan desimal koma-koma: 117117.1234 → "117.117,1234" */
+        function fmtRpDecimal(val) {
+            if (val === 0) return '0';
+            const rounded = Math.round(val * 10000) / 10000;
+            const intPart = Math.trunc(rounded);
+            const dec     = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 10000);
+            const decStr  = dec > 0 ? String(dec).replace(/0+$/, '') : '';
+            const intFmt  = intPart.toLocaleString('id-ID');
+            return decStr ? intFmt + ',' + decStr : intFmt;
+        }
+
+        // ── Kalkulasi kor ────────────────────────────────────────────────────
+        function hitungSubtotalDariHarga(dpp, multiplier, potongan, qty) {
+            const f = PAKAI_PPN ? (1 + PPN_PERSEN / 100) : 1;
+            return Math.max(0, Math.round(dpp * f * multiplier - potongan * qty));
+        }
+
+        function hitungHargaDariSubtotal(subtotal, multiplier, potongan, qty) {
+            if (multiplier <= 0) return 0;
+            const f = PAKAI_PPN ? (1 + PPN_PERSEN / 100) : 1;
+            return (subtotal + potongan * qty) / (f * multiplier);
+        }
+
+        // ── Ambil data row ────────────────────────────────────────────────────
+        function getRowData(row) {
+            const qty    = parseFloat(row.dataset.qty) || 0;
+            const m3Raw  = row.dataset.m3;
+            const m3     = (m3Raw && m3Raw !== 'null') ? parseFloat(m3Raw) : null;
+            const hitKbkSel  = row.querySelector('select[name$="[hit_kbk]"]');
+            const hitKbk     = hitKbkSel ? hitKbkSel.value : (row.dataset.hitkbk || 'b');
+            const multiplier = (hitKbk === 'm' && m3 !== null) ? m3 : qty;
+
+            const hargaInput    = row.querySelector('.inp-harga');
+            const subtotalInput = row.querySelector('.inp-subtotal');
+            const potonganInput = row.querySelector('.inp-potongan');
+            const potongan      = potonganInput ? parseRp(potonganInput.value) : 0;
+
+            return { qty, m3, hitKbk, multiplier, potongan, hargaInput, subtotalInput, potonganInput };
+        }
+
+        // ── Update footer ─────────────────────────────────────────────────────
+        function updateFooter() {
+            let grandTotal = 0;
+            document.querySelectorAll('tr[data-detail-id] .inp-subtotal').forEach(inp => {
+                grandTotal += parseRp(inp.value);
+            });
+
+            const ongkirEl   = document.getElementById('ongkir');
+            const ongkir     = ongkirEl ? parseFloat(ongkirEl.value) || 0 : {{ (float)($record->ongkir ?? 0) }};
+            const ppnPersen  = PAKAI_PPN ? PPN_PERSEN : 0;
+            const ppnNominal = Math.round(grandTotal * ppnPersen / 100);
+            const total      = grandTotal + ppnNominal + ongkir;
+
+            const elGrand = document.getElementById('footer-grand-total');
+            const elPpn   = document.getElementById('footer-ppn');
+            const elTotal = document.getElementById('footer-total');
+            if (elGrand) elGrand.textContent = fmtRp(grandTotal);
+            if (elPpn)   elPpn.textContent   = '+ ' + fmtRp(ppnNominal);
+            if (elTotal) elTotal.textContent  = fmtRp(total);
+        }
+
+        // ── Input live: format saat mengetik ─────────────────────────────────
+
+        // Harga: boleh koma desimal. Contoh: "117117,1171" → "117.117,1171"
+        function onHargaInput(e) {
+            const el  = e.target;
+            const pos = el.selectionStart;
+            const old = el.value;
+
+            // Pisahkan bagian integer dan desimal (koma)
+            const commaIdx = old.indexOf(',');
+            let intRaw, decRaw;
+            if (commaIdx !== -1) {
+                intRaw = old.substring(0, commaIdx).replace(/\D/g, '');
+                decRaw = old.substring(commaIdx + 1).replace(/\D/g, '');
+            } else {
+                intRaw = old.replace(/\D/g, '');
+                decRaw = null;
+            }
+
+            const intFmt = intRaw === '' ? '' : parseInt(intRaw, 10).toLocaleString('id-ID');
+            const newVal = decRaw !== null ? intFmt + ',' + decRaw : intFmt;
+
+            // Hitung offset kursor agar tidak melompat
+            const added = newVal.length - old.length;
+            el.value = newVal;
+            const newPos = Math.max(0, pos + added);
+            el.setSelectionRange(newPos, newPos);
+        }
+
+        // Subtotal & Potongan: integer saja. Contoh: "1171170" → "1.171.170"
+        function onIntInput(e) {
+            const el  = e.target;
+            const pos = el.selectionStart;
+            const old = el.value;
+
+            const raw    = old.replace(/\D/g, '');
+            const newVal = raw === '' ? '' : parseInt(raw, 10).toLocaleString('id-ID');
+
+            const added = newVal.length - old.length;
+            el.value = newVal;
+            const newPos = Math.max(0, pos + added);
+            el.setSelectionRange(newPos, newPos);
+        }
+
+        // ── Focus: strip format → tampilkan angka mentah ─────────────────────
+        function onHargaFocus(e) {
+            const val = parseRp(e.target.value);
+            if (val === 0) {
+                e.target.value = '';
+            } else {
+                // Tampilkan angka mentah: tanpa titik ribuan, desimal pakai koma
+                // Misal 117117.1234 → "117117,1234"
+                const rounded = Math.round(val * 10000) / 10000;
+                const intPart = Math.trunc(rounded);
+                const dec = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 10000);
+                const decStr = dec > 0 ? ',' + String(dec).replace(/0+$/, '') : '';
+                e.target.value = String(intPart) + decStr;
+            }
+            e.target.select();
+        }
+
+        function onSubtotalFocus(e) {
+            const val = parseRp(e.target.value);
+            e.target.value = val === 0 ? '' : String(Math.round(val));
+            e.target.select();
+        }
+
+        function onPotonganFocus(e) {
+            const val = parseRp(e.target.value);
+            e.target.value = val === 0 ? '' : String(Math.round(val));
+            e.target.select();
+        }
+
+        // ── Blur: format + hitung ─────────────────────────────────────────────
+        function onHargaBlur(e) {
+            const row = e.target.closest('tr[data-detail-id]');
+            if (!row) return;
+            const { qty, multiplier, potongan, subtotalInput } = getRowData(row);
+
+            const dpp = parseRp(e.target.value);
+            e.target.value = fmtRpDecimal(dpp);
+
+            if (subtotalInput) {
+                subtotalInput.value = fmtRp(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
+            }
+            updateFooter();
+        }
+
+        function onSubtotalBlur(e) {
+            const row = e.target.closest('tr[data-detail-id]');
+            if (!row) return;
+            const { qty, multiplier, potongan, hargaInput } = getRowData(row);
+
+            const sub = parseRp(e.target.value);
+            e.target.value = fmtRp(sub);
+
+            if (hargaInput) {
+                const dpp = hitungHargaDariSubtotal(sub, multiplier, potongan, qty);
+                hargaInput.value = fmtRpDecimal(dpp);
+            }
+            updateFooter();
+        }
+
+        function onPotonganBlur(e) {
+            const row = e.target.closest('tr[data-detail-id]');
+            if (!row) return;
+            const { qty, multiplier, potongan, hargaInput, subtotalInput } = getRowData(row);
+
+            e.target.value = fmtRp(parseRp(e.target.value));
+
+            if (hargaInput && subtotalInput) {
+                const dpp = parseRp(hargaInput.value);
+                if (dpp > 0) {
+                    subtotalInput.value = fmtRp(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
+                }
+            }
+            updateFooter();
+        }
+
+        function onHitKbkChange(e) {
+            const row = e.target.closest('tr[data-detail-id]');
+            if (!row) return;
+            const { qty, multiplier, potongan, hargaInput, subtotalInput } = getRowData(row);
+            if (!hargaInput || !subtotalInput) return;
+
+            const dpp = parseRp(hargaInput.value);
+            if (dpp > 0) {
+                subtotalInput.value = fmtRp(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
+            }
+            updateFooter();
+        }
+
+        // ── Pasang event listener ─────────────────────────────────────────────
+        document.addEventListener('DOMContentLoaded', function () {
+            const tbody = document.querySelector('tbody');
+            if (!tbody) return;
+
+            // Input live: format saat mengetik
+            tbody.addEventListener('input', function (e) {
+                if (e.target.classList.contains('inp-harga'))    onHargaInput(e);
+                if (e.target.classList.contains('inp-subtotal')) onIntInput(e);
+                if (e.target.classList.contains('inp-potongan')) onIntInput(e);
+            });
+
+            // Focus: strip format
+            tbody.addEventListener('focus', function (e) {
+                if (e.target.classList.contains('inp-harga'))    onHargaFocus(e);
+                if (e.target.classList.contains('inp-subtotal')) onSubtotalFocus(e);
+                if (e.target.classList.contains('inp-potongan')) onPotonganFocus(e);
+            }, true);
+
+            // Blur: format + hitung
+            tbody.addEventListener('blur', function (e) {
+                if (e.target.classList.contains('inp-harga'))    onHargaBlur(e);
+                if (e.target.classList.contains('inp-subtotal')) onSubtotalBlur(e);
+                if (e.target.classList.contains('inp-potongan')) onPotonganBlur(e);
+            }, true);
+
+            // Change hit_kbk
+            tbody.addEventListener('change', function (e) {
+                if (e.target.tagName === 'SELECT' && e.target.name && e.target.name.includes('[hit_kbk]')) {
+                    onHitKbkChange(e);
+                }
+            });
+
+            // Sebelum submit: pastikan semua field dalam format yang bisa di-parse server
+            // (strip titik ribuan, ganti koma desimal → titik, biarkan server parseRupiahInput handle)
+            const updateForm = document.querySelector('form[action*="update-items"]');
+            if (updateForm) {
+                updateForm.addEventListener('submit', function () {
+                    updateForm.querySelectorAll('.inp-harga, .inp-subtotal, .inp-potongan').forEach(function (inp) {
+                        const val = parseRp(inp.value);
+                        // Kirim sebagai angka mentah (server parseRupiahInput bisa handle)
+                        if (inp.classList.contains('inp-harga')) {
+                            // Harga: kirim dengan desimal titik jika ada
+                            const rounded = Math.round(val * 10000) / 10000;
+                            inp.value = String(rounded);
+                        } else {
+                            inp.value = String(Math.round(val));
+                        }
+                    });
+                });
+            }
+        });
+    })();
+    </script>
 
     <!-- Script localStorage 1 Tahun -->
     <script>
@@ -331,15 +788,27 @@
             const checkboxPpn = document.getElementById('pakai_ppn');
             const invoiceResmiFields = document.getElementById('invoiceResmiFields');
             const btnInvoiceResmi = document.getElementById('btnInvoiceResmi');
+            const btnNotaKantor = document.getElementById('btnNotaKantor');
+            const btnNotaSales = document.getElementById('btnNotaSales');
+            const previewNonPpn = document.getElementById('previewNonPpn');
+            const previewInvoice = document.getElementById('previewInvoice');
 
             if (checkboxPpn) {
                 checkboxPpn.addEventListener('change', function () {
                     if (this.checked) {
                         invoiceResmiFields.classList.remove('hidden');
                         btnInvoiceResmi.classList.remove('hidden');
+                        if (btnNotaKantor) btnNotaKantor.classList.add('hidden');
+                        if (btnNotaSales) btnNotaSales.classList.add('hidden');
+                        if (previewNonPpn) previewNonPpn.classList.add('hidden');
+                        if (previewInvoice) previewInvoice.classList.remove('hidden');
                     } else {
                         invoiceResmiFields.classList.add('hidden');
                         btnInvoiceResmi.classList.add('hidden');
+                        if (btnNotaKantor) btnNotaKantor.classList.remove('hidden');
+                        if (btnNotaSales) btnNotaSales.classList.remove('hidden');
+                        if (previewNonPpn) previewNonPpn.classList.remove('hidden');
+                        if (previewInvoice) previewInvoice.classList.add('hidden');
                     }
                 });
             }
