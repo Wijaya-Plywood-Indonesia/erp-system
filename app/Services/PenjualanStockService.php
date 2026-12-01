@@ -6,7 +6,9 @@ use App\Models\DetailPenjualan;
 use App\Models\HppPlywoodSiapJualLog;
 use App\Models\HppVeneerBasahLog;
 use App\Models\HppVeneerBasahSummary;
+use App\Models\LogLogCore;
 use App\Models\Penjualan;
+use App\Models\StokLogCore;
 use App\Models\StokPlywoodSiapJual;
 use App\Models\StokVeneerJadi;
 use App\Models\StokVeneerKering;
@@ -34,6 +36,8 @@ class PenjualanStockService
                     $this->potongStokVeneer($penjualan, $detail);
                 } elseif (str_starts_with($nama, 'Barang Umum - ') || $detail->kategori_barang === 'barang_umum') {
                     $this->potongStokBarangUmum($penjualan, $detail);
+                } elseif (str_starts_with($nama, 'Log Core') || $detail->kategori_barang === 'log_core') {
+                    $this->potongStokLogCore($penjualan, $detail);
                 }
             }
         });
@@ -215,5 +219,61 @@ class PenjualanStockService
             'Penjualan Nota ' . $penjualan->no_nota,
             $penjualan->tanggal ?? today()
         );
+    }
+
+    /**
+     * Potong stok Log Core
+     */
+    protected function potongStokLogCore(Penjualan $penjualan, DetailPenjualan $detail): void
+    {
+        $idJenisKayu = $detail->id_jenis_kayu;
+        $panjang = $detail->ukuran_key !== null && $detail->ukuran_key !== '' ? (float) $detail->ukuran_key : null;
+
+        if (!$idJenisKayu || $panjang === null) {
+            Log::warning("Data jenis kayu / panjang Log Core tidak lengkap untuk detail #{$detail->id} - {$detail->nama_barang}");
+            return;
+        }
+
+        $stok = StokLogCore::where('id_jenis_kayu', $idJenisKayu)
+            ->where('panjang', $panjang)
+            ->lockForUpdate()
+            ->first();
+
+        if (!$stok) {
+            Log::warning("Stok Log Core tidak ditemukan untuk {$detail->nama_barang}");
+            return;
+        }
+
+        $qty = (float) $detail->jumlah;
+        $stokQtyBefore = (float) $stok->stok_qty;
+        $nilaiStokBefore = (float) $stok->nilai_stok;
+        $hargaSatuan = (float) $stok->harga_satuan;
+        $nilaiKeluar = $hargaSatuan * $qty;
+
+        $stokQtyAfter = $stokQtyBefore - $qty;
+        $nilaiStokAfter = max(0.0, $nilaiStokBefore - $nilaiKeluar);
+
+        $log = LogLogCore::create([
+            'id_jenis_kayu'     => $stok->id_jenis_kayu,
+            'panjang'           => $stok->panjang,
+            'tanggal'           => $penjualan->tanggal ?? today(),
+            'tipe_transaksi'    => 'keluar',
+            'keterangan'        => 'Penjualan Nota ' . $penjualan->no_nota,
+            'referensi_type'    => DetailPenjualan::class,
+            'referensi_id'      => $detail->id,
+            'qty'               => $qty,
+            'harga_satuan'      => $hargaSatuan,
+            'nilai'             => $nilaiKeluar,
+            'stok_qty_before'   => $stokQtyBefore,
+            'nilai_stok_before' => $nilaiStokBefore,
+            'stok_qty_after'    => $stokQtyAfter,
+            'nilai_stok_after'  => $nilaiStokAfter,
+        ]);
+
+        $stok->update([
+            'stok_qty'    => $stokQtyAfter,
+            'nilai_stok'  => $nilaiStokAfter,
+            'id_last_log' => $log->id,
+        ]);
     }
 }
