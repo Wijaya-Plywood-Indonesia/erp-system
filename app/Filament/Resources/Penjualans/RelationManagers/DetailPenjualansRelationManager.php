@@ -9,6 +9,7 @@ use App\Models\Grade;
 use App\Models\JenisBarang;
 use App\Models\JenisKayu;
 use App\Models\Penjualan;
+use App\Models\StokLogCore;
 use App\Models\StokPlywoodSiapJual;
 use App\Models\StokVeneerJadi;
 use App\Models\StokVeneerKering;
@@ -63,6 +64,7 @@ class DetailPenjualansRelationManager extends RelationManager
                         'plywood'      => 'Plywood / Multiplek (Baca Stok Siap Jual)',
                         'veneer'       => 'Veneer (Baca Stok Veneer)',
                         'barang_umum'  => 'Barang Umum (Baca Stok Barang Umum)',
+                        'log_core'     => 'Log Core (Baca Stok Log Core)',
                         'custom'       => 'Manual / Bebas (Tanpa Potong Stok)',
                     ])
                     ->default('plywood')
@@ -74,6 +76,7 @@ class DetailPenjualansRelationManager extends RelationManager
                         $set('id_jenis_kayu', null);
                         $set('kw_grade', null);
                         $set('id_barang_umum', null);
+                        $set('id_stok_log_core', null);
                         $set('harga', null);
                     }),
 
@@ -135,14 +138,9 @@ class DetailPenjualansRelationManager extends RelationManager
                                 ->mapWithKeys(fn ($s) => [$s->kw_grade => "{$s->kw_grade} (" . number_format((int) $s->stok_lembar) . " lbr)"])
                                 ->all();
                         } elseif ($cat === 'veneer') {
-                            return [
-                                '1' => 'KW 1',
-                                '2' => 'KW 2',
-                                '3' => 'KW 3',
-                                'A' => 'Grade A',
-                                'B' => 'Grade B',
-                                'C' => 'Grade C',
-                            ];
+                            return Grade::orderBy('nama_grade')
+                                ->pluck('nama_grade', 'nama_grade')
+                                ->all();
                         }
                         return [];
                     })
@@ -190,6 +188,37 @@ class DetailPenjualansRelationManager extends RelationManager
                         }
                     }),
 
+                // ==================== LOG CORE SECTION ====================
+                Select::make('id_stok_log_core')
+                    ->label('Pilih Log Core')
+                    ->options(fn () => StokLogCore::with('jenisKayu')
+                        ->orderBy('panjang')
+                        ->get()
+                        ->mapWithKeys(function ($s) {
+                            $namaKayu = $s->jenisKayu?->nama_kayu ?? 'Kayu #' . $s->id_jenis_kayu;
+                            $panjang = (float) $s->panjang == (int) $s->panjang ? (int) $s->panjang : $s->panjang;
+                            return [$s->id => "Log Core - {$namaKayu} ({$panjang} cm) [Stok: " . number_format((float) $s->stok_qty) . "]"];
+                        })
+                        ->all()
+                    )
+                    ->searchable()
+                    ->dehydrated(false)
+                    ->visible(fn (Get $get) => $get('kategori_barang') === 'log_core')
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, $state) {
+                        if ($state) {
+                            $s = StokLogCore::with('jenisKayu')->find($state);
+                            if ($s) {
+                                $namaKayu = $s->jenisKayu?->nama_kayu ?? 'Kayu #' . $s->id_jenis_kayu;
+                                $panjang = (float) $s->panjang == (int) $s->panjang ? (int) $s->panjang : $s->panjang;
+                                $set('id_jenis_kayu', $s->id_jenis_kayu);
+                                $set('ukuran_key', (string) $s->panjang);
+                                $set('nama_barang', "Log Core - {$namaKayu} ({$panjang} cm)");
+                                $set('satuan', 'Batang');
+                            }
+                        }
+                    }),
+
                 // ==================== DISPLAY STOK INFO ====================
                 Placeholder::make('info_stok')
                     ->label('Informasi Stok Tersedia')
@@ -214,10 +243,17 @@ class DetailPenjualansRelationManager extends RelationManager
                             $stok = $b ? (float) $b->stok : 0;
                             $badge = $stok > 0 ? 'text-success-600' : 'text-danger-600';
                             return new HtmlString("<strong class=\"{$badge} text-lg\">" . number_format($stok) . " " . ($b->satuan ?? 'pcs') . "</strong>");
+                        } elseif ($cat === 'log_core') {
+                            $idStok = $get('id_stok_log_core');
+                            if (!$idStok) return new HtmlString('<span class="text-gray-400">Pilih Log Core...</span>');
+                            $s = StokLogCore::find($idStok);
+                            $stok = $s ? (float) $s->stok_qty : 0;
+                            $badge = $stok > 0 ? 'text-success-600' : 'text-danger-600';
+                            return new HtmlString("<strong class=\"{$badge} text-lg\">" . number_format($stok) . " Batang</strong>");
                         }
                         return new HtmlString('<span class="text-gray-400">Siap diinput</span>');
                     })
-                    ->visible(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'barang_umum'])),
+                    ->visible(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'barang_umum', 'log_core'])),
 
                 // ==================== DETAIL ITEM ====================
                 TextInput::make('nama_barang')
