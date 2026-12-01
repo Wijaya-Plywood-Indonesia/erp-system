@@ -541,7 +541,7 @@
         // ── Kalkulasi kor ────────────────────────────────────────────────────
         function hitungSubtotalDariHarga(dpp, multiplier, potongan, qty) {
             const f = PAKAI_PPN ? (1 + PPN_PERSEN / 100) : 1;
-            return Math.max(0, Math.round(dpp * f * multiplier - potongan * qty));
+            return Math.max(0, dpp * f * multiplier - potongan * qty);
         }
 
         function hitungHargaDariSubtotal(subtotal, multiplier, potongan, qty) {
@@ -577,14 +577,14 @@
             const ongkirEl   = document.getElementById('ongkir');
             const ongkir     = ongkirEl ? parseFloat(ongkirEl.value) || 0 : {{ (float)($record->ongkir ?? 0) }};
             const ppnPersen  = PAKAI_PPN ? PPN_PERSEN : 0;
-            const ppnNominal = Math.round(grandTotal * ppnPersen / 100);
-            const total      = grandTotal + ppnNominal + ongkir;
+            const ppnNominal = grandTotal * ppnPersen / 100;
+            const total      = Math.round(grandTotal + ppnNominal + ongkir);
 
             const elGrand = document.getElementById('footer-grand-total');
             const elPpn   = document.getElementById('footer-ppn');
             const elTotal = document.getElementById('footer-total');
-            if (elGrand) elGrand.textContent = fmtRp(grandTotal);
-            if (elPpn)   elPpn.textContent   = '+ ' + fmtRp(ppnNominal);
+            if (elGrand) elGrand.textContent = fmtRpDecimal(grandTotal);
+            if (elPpn)   elPpn.textContent   = '+ ' + fmtRpDecimal(ppnNominal);
             if (elTotal) elTotal.textContent  = fmtRp(total);
         }
 
@@ -651,7 +651,15 @@
 
         function onSubtotalFocus(e) {
             const val = parseRp(e.target.value);
-            e.target.value = val === 0 ? '' : String(Math.round(val));
+            if (val === 0) {
+                e.target.value = '';
+            } else {
+                const rounded = Math.round(val * 10000) / 10000;
+                const intPart = Math.trunc(rounded);
+                const dec = Math.round((Math.abs(rounded) - Math.abs(intPart)) * 10000);
+                const decStr = dec > 0 ? ',' + String(dec).replace(/0+$/, '') : '';
+                e.target.value = String(intPart) + decStr;
+            }
             e.target.select();
         }
 
@@ -671,7 +679,7 @@
             e.target.value = fmtRpDecimal(dpp);
 
             if (subtotalInput) {
-                subtotalInput.value = fmtRp(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
+                subtotalInput.value = fmtRpDecimal(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
             }
             updateFooter();
         }
@@ -682,7 +690,7 @@
             const { qty, multiplier, potongan, hargaInput } = getRowData(row);
 
             const sub = parseRp(e.target.value);
-            e.target.value = fmtRp(sub);
+            e.target.value = fmtRpDecimal(sub);
 
             if (hargaInput) {
                 const dpp = hitungHargaDariSubtotal(sub, multiplier, potongan, qty);
@@ -701,7 +709,7 @@
             if (hargaInput && subtotalInput) {
                 const dpp = parseRp(hargaInput.value);
                 if (dpp > 0) {
-                    subtotalInput.value = fmtRp(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
+                    subtotalInput.value = fmtRpDecimal(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
                 }
             }
             updateFooter();
@@ -715,7 +723,7 @@
 
             const dpp = parseRp(hargaInput.value);
             if (dpp > 0) {
-                subtotalInput.value = fmtRp(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
+                subtotalInput.value = fmtRpDecimal(hitungSubtotalDariHarga(dpp, multiplier, potongan, qty));
             }
             updateFooter();
         }
@@ -728,7 +736,7 @@
             // Input live: format saat mengetik
             tbody.addEventListener('input', function (e) {
                 if (e.target.classList.contains('inp-harga'))    onHargaInput(e);
-                if (e.target.classList.contains('inp-subtotal')) onIntInput(e);
+                if (e.target.classList.contains('inp-subtotal')) onHargaInput(e);
                 if (e.target.classList.contains('inp-potongan')) onIntInput(e);
             });
 
@@ -761,8 +769,8 @@
                     updateForm.querySelectorAll('.inp-harga, .inp-subtotal, .inp-potongan').forEach(function (inp) {
                         const val = parseRp(inp.value);
                         // Kirim sebagai angka mentah (server parseRupiahInput bisa handle)
-                        if (inp.classList.contains('inp-harga')) {
-                            // Harga: kirim dengan desimal titik jika ada
+                        if (inp.classList.contains('inp-harga') || inp.classList.contains('inp-subtotal')) {
+                            // Harga & subtotal: kirim dengan desimal titik jika ada
                             const rounded = Math.round(val * 10000) / 10000;
                             inp.value = String(rounded);
                         } else {
