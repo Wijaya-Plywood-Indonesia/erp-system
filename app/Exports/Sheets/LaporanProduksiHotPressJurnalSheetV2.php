@@ -864,12 +864,7 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
                 ->where('id_kategori_barang', $idKategori)
                 ->get();
 
-            $hasil = $this->filterByUkuran($all, $idUkuran);
-            if ($hasil->isEmpty()) {
-                continue;
-            }
-
-            $hasil = $this->filterByKayu($hasil, $idJenisKayu);
+            $hasil = $this->filterByKayu($all, $idJenisKayu);
             if ($hasil->isEmpty()) {
                 continue;
             }
@@ -888,6 +883,11 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
                 if ($byKw->isNotEmpty()) {
                     $hasil = $byKw;
                 }
+            }
+
+            $hasil = $this->filterByUkuran($hasil, $idUkuran);
+            if ($hasil->isEmpty()) {
+                continue;
             }
 
             return [$hasil->first(), $tipe];
