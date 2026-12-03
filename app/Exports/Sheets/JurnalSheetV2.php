@@ -140,24 +140,17 @@ class JurnalSheetV2 implements FromArray, WithColumnFormatting, WithColumnWidths
             return null;
         }
 
-        $kelompok = $isAf
-            ? (($tebal < 1) ? 'ppc_faceback' : 'ppc_core')
-            : (($tebal < 1) ? 'faceback' : 'core');
+        $namaKategori = $isAf ? 'Veneer Afalan' : 'Veneer Jadi';
+        $kategori = \App\Models\KategoriBarang::where('nama_kategori', $namaKategori)->first();
+        if (! $kategori) {
+            return null;
+        }
 
-        $ukuranOptions = $kelompok === 'faceback'
-            ? ($jns === 'Sengon' ? ['faceback'] : ['face', 'back'])
-            : ($kelompok === 'ppc_faceback' ? ['ppc_faceback'] : [$kelompok]);
-
-        $kwOptions = array_map(
-            fn ($opt) => 'KW 1 - '.ucfirst(str_replace('_', ' ', $opt)),
-            $ukuranOptions
+        return ReferensiHargaProduksi::findReferensi(
+            idJenisKayu: $jenisKayu->id,
+            idKategoriBarang: $kategori->id,
+            tebal: $isAf ? null : $tebal,
         );
-
-        return ReferensiHargaProduksi::where('id_jenis_kayu', $jenisKayu->id)
-            ->whereHas('kategoriBarang', fn ($q) => $q->where('nama_kategori', 'Veneer Jadi'))
-            ->whereIn('nama', $kwOptions)
-            ->with('subAnakAkun')
-            ->first();
     }
 
     /**

@@ -127,14 +127,14 @@ class PenjualanCetakController extends Controller
                 $roundInc = round($inc);
                 // Toleransi perbedaan pecahan pembulatan harga DPP (misal 117.117,12 * 1.11 = 130.000,0032)
                 if (abs($inc - $roundInc) < 0.05) {
-                    $baseSub = round(($multiplier * $roundInc) / $f, 2);
+                    $baseSub = ($multiplier * $roundInc) / $f;
 
                     return max(0, $baseSub - ($qty * $potongan));
                 }
             }
         }
 
-        return max(0, round(($multiplier * $harga) - ($qty * $potongan), 2));
+        return max(0, ($multiplier * $harga) - ($qty * $potongan));
     }
 
     /**
@@ -253,7 +253,7 @@ class PenjualanCetakController extends Controller
             } elseif ($hargaDpp !== null) {
                 // Subtotal belum ada → hitung dari harga_dpp
                 $gross    = $pakaiPpn ? $hargaDpp * (1 + ($ppnPersen / 100)) : $hargaDpp;
-                $subtotal = max(0, round($multiplier * $gross) - ($qty * $potongan));
+                $subtotal = max(0, ($multiplier * $gross) - ($qty * $potongan));
             } else {
                 // Fallback: hitung dari harga biasa
                 $subtotal = self::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, $ppnPersen, $pakaiPpn);
