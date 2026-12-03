@@ -841,7 +841,7 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
      * @param  string  $preferensi  'jadi' | 'kering'
      * @return array{0: ?ReferensiHargaProduksi, 1: string} [ref, tipeTerpakai]
      */
-    private function fetchReferensiVeneer(?int $idUkuran, ?int $idJenisKayu, string $preferensi): array
+    private function fetchReferensiVeneer(?int $idUkuran, ?int $idJenisKayu, string $preferensi, ?float $tebal = null, ?string $grade = null): array
     {
         $kategori = [
             self::VENEER_JADI => $this->getIdKategoriBarang('Veneer Jadi'),
@@ -851,6 +851,8 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
         $urutan = $preferensi === self::VENEER_JADI
             ? [self::VENEER_JADI, self::VENEER_KERING]
             : [self::VENEER_KERING, self::VENEER_JADI];
+
+        $kw = ($grade !== null && preg_match('/\d+/', $grade, $m)) ? (int) $m[0] : null;
 
         foreach ($urutan as $tipe) {
             $idKategori = $kategori[$tipe] ?? null;
@@ -870,6 +872,22 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
             $hasil = $this->filterByKayu($hasil, $idJenisKayu);
             if ($hasil->isEmpty()) {
                 continue;
+            }
+
+            if ($tebal !== null) {
+                $byTebal = $hasil->filter(fn ($r) => ($r->t_min === null || $tebal >= $r->t_min)
+                    && ($r->t_max === null || $tebal <= $r->t_max));
+                if ($byTebal->isNotEmpty()) {
+                    $hasil = $byTebal;
+                }
+            }
+
+            if ($kw !== null) {
+                $byKw = $hasil->filter(fn ($r) => ($r->kw_min === null || $kw >= $r->kw_min)
+                    && ($r->kw_max === null || $kw <= $r->kw_max));
+                if ($byKw->isNotEmpty()) {
+                    $hasil = $byKw;
+                }
             }
 
             return [$hasil->first(), $tipe];
@@ -900,7 +918,7 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
     /**
      * @return array{0: ?ReferensiHargaProduksi, 1: string} [ref, tipeTerpakai]
      */
-    private function resolveRefBahan(?int $idUkuran, ?int $idJenisKayu, ?string $grade, string $preferensi = self::VENEER_KERING): array
+    private function resolveRefBahan(?int $idUkuran, ?int $idJenisKayu, ?string $grade, string $preferensi = self::VENEER_KERING, ?float $tebal = null): array
     {
         if ($grade && $this->isAf($grade)) {
             return [$this->fetchReferensiAfalan($idJenisKayu), $preferensi];
@@ -910,7 +928,7 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
         $idMeranti = $this->getIdMeranti();
         $idKayuLookup = ($idJenisKayu && $idJenisKayu === $idSengon) ? $idSengon : $idMeranti;
 
-        return $this->fetchReferensiVeneer($idUkuran, $idKayuLookup, $preferensi);
+        return $this->fetchReferensiVeneer($idUkuran, $idKayuLookup, $preferensi, $tebal, $grade);
     }
 
     private function aliasBahanPenolong(): array
@@ -1480,7 +1498,7 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
                         } elseif ($isPlatform) {
                             [$ref, $fallbackMentah] = $this->fetchReferensiTahap('platform', $tahapBahan, $idUkuran, $idJenisKayu, $grAsli, $idGradeRef);
                         } else {
-                            [$ref, $tipeVeneerTerpakai] = $this->resolveRefBahan($idUkuran, $idJenisKayu, $grAsli, $preferensiVeneer);
+                            [$ref, $tipeVeneerTerpakai] = $this->resolveRefBahan($idUkuran, $idJenisKayu, $grAsli, $preferensiVeneer, $tebal);
 
                             if ($ref && ! $isAf && $tipeVeneerTerpakai !== $preferensiVeneer) {
                                 Log::warning('HotPress V2: referensi veneer tidak ada di tipe pilihan, memakai tipe lain', [
