@@ -465,11 +465,20 @@ class DetailPenjualansRelationManager extends RelationManager
                         if ($record->id_barang_umum && $record->barangUmum) {
                             return $record->barangUmum->nama_barang ?? '-';
                         }
+                        $ukuranStr = $record->ukuran?->nama_ukuran;
+                        if (!$ukuranStr && filled($record->ukuran_key)) {
+                            $uParts = explode('|', $record->ukuran_key);
+                            if (count($uParts) >= 3) {
+                                $tebal = (float) $uParts[2];
+                                $ukuranStr = ($tebal == (int) $tebal ? (int) $tebal : $tebal) . ' mm';
+                            }
+                        }
+                        $kw = $record->kw ?: $record->kw_grade;
                         $parts = array_filter([
                             'Plywood',
-                            $record->ukuran?->nama_ukuran,
+                            $ukuranStr,
                             $record->jenisKayu?->nama_kayu,
-                            $record->kw ? 'KW ' . $record->kw : null,
+                            $kw ? 'KW ' . $kw : null,
                         ]);
                         if (count($parts) > 1) {
                             return implode(' - ', $parts);
