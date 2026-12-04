@@ -462,9 +462,6 @@ class DetailPenjualansRelationManager extends RelationManager
                 TextColumn::make('nama_barang')
                     ->label('Nama Barang')
                     ->getStateUsing(function ($record): string {
-                        if (filled($record->nama_barang)) {
-                            return $record->nama_barang;
-                        }
                         if ($record->id_barang_umum && $record->barangUmum) {
                             return $record->barangUmum->nama_barang ?? '-';
                         }
@@ -474,7 +471,10 @@ class DetailPenjualansRelationManager extends RelationManager
                             $record->jenisKayu?->nama_kayu,
                             $record->kw ? 'KW ' . $record->kw : null,
                         ]);
-                        return count($parts) > 1 ? implode(' - ', $parts) : '-';
+                        if (count($parts) > 1) {
+                            return implode(' - ', $parts);
+                        }
+                        return filled($record->nama_barang) ? $record->nama_barang : '-';
                     })
                     ->searchable()
                     ->weight('bold'),
