@@ -156,7 +156,7 @@ class ProduksiInflowService
                     ->map(fn ($tgl) => Carbon::createFromFormat('d-m-Y', $tgl));
 
                 return $outflowDates->isNotEmpty()
-                    ? $outflowDates->min()
+                    ? $outflowDates->max()
                     : Carbon::parse($item['batch_info']['tgl_buka_lahan']);
             })
             ->values()
