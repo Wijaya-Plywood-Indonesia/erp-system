@@ -14,6 +14,10 @@ use App\Models\VeneerJadiMutasiKeluarPalet;
 use App\Models\HppTriplekJadiLog;
 use App\Models\TriplekJadiMutasiKeluar;
 use App\Models\TriplekJadiMutasiKeluarPalet;
+use App\Models\GudangSatuMutasiKeluar;
+use App\Models\GudangSatuMutasiKeluarPalet;
+use App\Models\StokGudangSatu;
+use App\Services\StokGudangSatuService;
 use App\Models\StokTriplekJadi;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -320,6 +324,63 @@ class MutasiMasukRelationManager extends RelationManager
                                         'no_palet' => $palet->nomor_palet,
                                         'isi' => $palet->jumlah_lembar,
                                     ]);
+                                } elseif ($record->sumber === 'gudang_satu') {
+                                    // GUDANG SATU: potong stok + catat log KELUAR, per palet.
+                                    $palet = GudangSatuMutasiKeluarPalet::lockForUpdate()->findOrFail($record->id_asli);
+                                    $mk    = GudangSatuMutasiKeluar::findOrFail($record->id_mutasi_keluar);
+
+                                    if (! is_null($palet->diterima_by)) {
+                                        throw new \Exception('Palet ini sudah pernah diterima sebelumnya.');
+                                    }
+
+                                    $qty = (int) $palet->jumlah_lembar;
+
+                                    // Cari stok sumber lebih dulu, supaya service tidak diam-diam
+                                    // membuat baris stok baru (minus) kalau stoknya tidak ditemukan.
+                                    $stok = StokGudangSatu::where('id_jenis_kayu', $mk->id_jenis_kayu)
+                                        ->where('panjang', $mk->panjang)
+                                        ->where('lebar', $mk->lebar)
+                                        ->where('tebal', $mk->tebal)
+                                        ->where('kw_grade', $mk->kw_grade)
+                                        ->lockForUpdate()
+                                        ->first();
+
+                                    if (! $stok) {
+                                        throw new \Exception('Stok Gudang Satu sumber tidak ditemukan.');
+                                    }
+                                    if (is_null($stok->kw_grade)) {
+                                        throw new \Exception('KW pada stok Gudang Satu kosong. Perbaiki data stok dulu.');
+                                    }
+                                    if ($qty > (int) $stok->stok_lembar) {
+                                        throw new \Exception('Stok Gudang Satu tidak mencukupi. Tersedia: ' . $stok->stok_lembar . ' lembar.');
+                                    }
+
+                                    $kubikasiPalet = ((float) $mk->panjang * (float) $mk->lebar * (float) $mk->tebal * $qty) / 10000000;
+
+                                    // Memotong stok_lembar & stok_kubikasi, dan otomatis menulis
+                                    // baris log tipe 'keluar' di gudang_satu_log.
+                                    app(StokGudangSatuService::class)->kurang(
+                                        idJenisKayu: (int) $mk->id_jenis_kayu,
+                                        panjang: (float) $stok->panjang,
+                                        lebar: (float) $stok->lebar,
+                                        tebal: (float) $stok->tebal,
+                                        kwGrade: (string) $stok->kw_grade,
+                                        lembar: $qty,
+                                        kubikasi: $kubikasiPalet,
+                                        keterangan: "Diterima di Hotpress — Palet #{$palet->nomor_palet} tujuan [{$mk->tujuan}] oleh {$userName}",
+                                        referensi: $palet,
+                                    );
+
+                                    $palet->update(['diterima_by' => $userId, 'diterima_at' => now()]);
+                                    $mk->update(['id_produksi_hp' => $produksiHpId]);
+
+                                    \App\Models\BahanHotpress::create([
+                                        'id_produksi_hp'               => $produksiHpId,
+                                        'sumber'                       => 'gudang_satu',
+                                        'id_mutasi_keluar_gudang_satu' => $palet->id,
+                                        'no_palet'                     => $palet->nomor_palet,
+                                        'isi'                          => $palet->jumlah_lembar,
+                                    ]);
                                 } else {
                                     // platform_jadi (logika lama)
                                     $palet = PlatformJadiMutasiKeluarPalet::lockForUpdate()->findOrFail($record->id_asli);
@@ -453,6 +514,8 @@ class MutasiMasukRelationManager extends RelationManager
                                     'veneer' => VeneerJadiMutasiKeluarPalet::class,
                                     'triplek_jadi' => TriplekJadiMutasiKeluarPalet::class,
                                     'platform_jadi' => PlatformJadiMutasiKeluarPalet::class,
+                                    'gudang_satu' => GudangSatuMutasiKeluarPalet::class,
+                                    'gudang_satu' => GudangSatuMutasiKeluarPalet::class,
                                     default => throw new \Exception('Sumber material tidak dikenali.'),
                                 };
 

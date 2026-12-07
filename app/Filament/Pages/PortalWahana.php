@@ -136,6 +136,7 @@ class PortalWahana extends Page
                         \App\Filament\Pages\GudangVeneerKering::class,
                         \App\Filament\Pages\GudangPlatformJadi::class,
                         \App\Filament\Pages\GudangPlatformMth::class,
+                        \App\Filament\Pages\GudangSatu::class,
                     ],
                     'Stok' => [
                         \App\Filament\Pages\PusatStok::class,
