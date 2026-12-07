@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\GudangSatuLog;
 use App\Models\StokGudangSatu as StokGudangSatuModel;
 use App\Models\JenisKayu;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -21,6 +22,7 @@ class StokGudangSatu extends Page
     protected static ?int    $navigationSort = 9;
 
     // State untuk filtering di UI Blade
+    public string $filterTanggal   = '';
     public string $filterJenisKayu = '';
     public string $filterTebal     = '';
     public string $filterKw        = '';
@@ -31,6 +33,22 @@ class StokGudangSatu extends Page
 
     public function getSummariesProperty()
     {
+        if ($this->filterTanggal) {
+            $latestIds = GudangSatuLog::query()
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_jenis_kayu', 'panjang', 'lebar', 'tebal', 'kw_grade');
+
+            return GudangSatuLog::with(['jenisKayu'])
+                ->whereIn('id', $latestIds)
+                ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
+                ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))
+                ->when($this->filterKw,        fn($q) => $q->where('kw_grade', $this->filterKw))
+                ->where('stok_lembar_after', '!=', 0)
+                ->selectRaw('*, stok_lembar_after as stok_lembar, stok_kubikasi_after as stok_kubikasi, nilai_stok_after as nilai_stok')
+                ->get();
+        }
+
         return StokGudangSatuModel::with(['jenisKayu', 'lastLog'])
             ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
             ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))

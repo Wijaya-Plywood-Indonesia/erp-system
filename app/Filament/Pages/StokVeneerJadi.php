@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\DetailHasilRepair;
+use App\Models\HppVeneerJadiLog;
 use App\Models\StokVeneerJadi as StokVeneerJadiModel;
 use App\Models\JenisKayu;
 use App\Models\ModalRepair;
@@ -22,6 +23,7 @@ class StokVeneerJadi extends Page
     protected static ?int    $navigationSort = 4;
 
     // State untuk filtering di UI Blade
+    public string $filterTanggal   = '';
     public string $filterJenisKayu = '';
     public string $filterTebal     = '';
     public string $filterKw        = '';
@@ -33,6 +35,32 @@ class StokVeneerJadi extends Page
 
     public function getSummariesProperty()
     {
+        if ($this->filterTanggal) {
+            $latestIds = HppVeneerJadiLog::query()
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_jenis_kayu', 'panjang', 'lebar', 'tebal', 'kw_grade');
+
+            return HppVeneerJadiLog::with(['jenisKayu'])
+                ->whereIn('id', $latestIds)
+                ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
+                ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))
+                ->when($this->filterKw,        fn($q) => $q->where('kw_grade', $this->filterKw))
+                ->when(
+                    $this->filterCoreType === 'long',
+                    fn($q) =>
+                    $q->where('panjang', 244)->where('lebar', 122)->where('tebal', '>', 1)
+                )
+                ->when(
+                    $this->filterCoreType === 'short',
+                    fn($q) =>
+                    $q->where('panjang', 122)->where('lebar', 244)->where('tebal', '>', 1)
+                )
+                ->where('stok_lembar_after', '<>', 0)
+                ->selectRaw('*, stok_lembar_after as stok_lembar, stok_kubikasi_after as stok_kubikasi, nilai_stok_after as nilai_stok')
+                ->get();
+        }
+
         return StokVeneerJadiModel::with(['jenisKayu', 'lastLog'])
             ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
             ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))

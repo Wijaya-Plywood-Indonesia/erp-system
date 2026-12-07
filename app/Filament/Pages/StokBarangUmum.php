@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\BarangUmum;
+use App\Models\LogBarangUmum as LogBarangUmumModel;
 use App\Services\BarangUmumInventoryService;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
@@ -32,6 +33,7 @@ class StokBarangUmum extends Page
     }
 
     // State filter
+    public string $filterTanggal  = '';
     public string $search         = '';
     public string $filterKategori = '';
 
@@ -40,7 +42,7 @@ class StokBarangUmum extends Page
 
     public function getBarangListProperty(): Collection
     {
-        return BarangUmum::with('stok')
+        $items = BarangUmum::with('stok')
             ->when($this->filterKategori, fn($q) => $q->where('kategori', $this->filterKategori))
             ->orderBy('nama_barang')
             ->get()
@@ -53,6 +55,36 @@ class StokBarangUmum extends Page
                     || str_contains(strtolower((string) $item->kategori), $q);
             })
             ->values();
+
+        if ($this->filterTanggal) {
+            $latestIds = LogBarangUmumModel::query()
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_barang_umum');
+
+            $logsByBarang = LogBarangUmumModel::whereIn('id', $latestIds)
+                ->get()
+                ->keyBy('id_barang_umum');
+
+            $items->each(function ($item) use ($logsByBarang) {
+                $log = $logsByBarang->get($item->id);
+                if ($log) {
+                    $item->setRelation('stok', (object) [
+                        'stok_qty'    => $log->stok_qty_after,
+                        'nilai_stok'  => $log->nilai_stok_after,
+                        'hpp_average' => $log->harga_satuan,
+                    ]);
+                } else {
+                    $item->setRelation('stok', (object) [
+                        'stok_qty'    => 0,
+                        'nilai_stok'  => 0,
+                        'hpp_average' => 0,
+                    ]);
+                }
+            });
+        }
+
+        return $items;
     }
 
     public function getKategoriListProperty(): Collection

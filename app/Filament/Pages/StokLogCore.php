@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 use App\Models\JenisKayu;
+use App\Models\LogLogCore;
 use App\Models\StokLogCore as ModelsStokLogCore;
 use App\Services\LogCoreStokService;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -24,12 +25,37 @@ class StokLogCore extends Page
     protected static string|UnitEnum|null $navigationGroup = 'Stok';
     protected static ?string $title = 'Stok LogCore';
     protected static ?int $navigationSort = 2;
+    public string $filterTanggal = '';
     public string $filterPanjang = '';
     public string $filterJenis = '';
 
     // ── Computed: semua stok berjalan ──────────────────
     public function getSummariesProperty()
     {
+        if ($this->filterTanggal) {
+            $latestIds = LogLogCore::query()
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_jenis_kayu', 'panjang');
+
+            return LogLogCore::with('jenisKayu')
+                ->whereIn('id', $latestIds)
+                ->when(
+                    $this->filterPanjang,
+                    fn($q) => $q->where('panjang', $this->filterPanjang)
+                )
+                ->when(
+                    $this->filterJenis,
+                    fn($q) => $q->whereHas(
+                        'jenisKayu',
+                        fn($q2) => $q2->where('nama_kayu', $this->filterJenis)
+                    )
+                )
+                ->where('stok_qty_after', '>', 0)
+                ->selectRaw('*, stok_qty_after as stok_qty, nilai_stok_after as nilai_stok, harga_satuan as hpp_average')
+                ->get();
+        }
+
         return ModelsStokLogCore::with('jenisKayu')
             ->when(
                 $this->filterPanjang,

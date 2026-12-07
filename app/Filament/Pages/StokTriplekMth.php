@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\HppTriplekMthLog;
 use App\Models\StokTriplekMth as StokTriplekMthModel;
 use App\Models\JenisKayu;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -20,6 +21,7 @@ class StokTriplekMth extends Page
     protected static ?int    $navigationSort = 7;
 
     // State untuk filtering di UI Blade
+    public string $filterTanggal   = '';
     public string $filterJenisKayu = '';
     public string $filterTebal     = '';
     public string $filterKw        = '';
@@ -30,6 +32,22 @@ class StokTriplekMth extends Page
 
     public function getSummariesProperty()
     {
+        if ($this->filterTanggal) {
+            $latestIds = HppTriplekMthLog::query()
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_jenis_kayu', 'panjang', 'lebar', 'tebal', 'kw_grade');
+
+            return HppTriplekMthLog::with(['jenisKayu'])
+                ->whereIn('id', $latestIds)
+                ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
+                ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))
+                ->when($this->filterKw,        fn($q) => $q->where('kw_grade', $this->filterKw))
+                ->where('stok_lembar_after', '<>', 0)
+                ->selectRaw('*, stok_lembar_after as stok_lembar, stok_kubikasi_after as stok_kubikasi, nilai_stok_after as nilai_stok')
+                ->get();
+        }
+
         return StokTriplekMthModel::with(['jenisKayu', 'lastLog'])
             ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
             ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))

@@ -336,3 +336,6 @@ Route::get('/external/rekap-stok-veneer', function (Request $request) {
 });
 
 require __DIR__.'/bkbm_api.php';
+
+Route::get('/veneer/stok', [\App\Http\Controllers\Api\VeneerStockApiController::class, 'index']);
+Route::post('/veneer/stok/kurangi', [\App\Http\Controllers\Api\VeneerStockApiController::class, 'deduct']);
