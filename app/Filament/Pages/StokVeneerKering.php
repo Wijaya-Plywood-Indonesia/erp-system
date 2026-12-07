@@ -22,6 +22,7 @@ class StokVeneerKering extends Page
     protected static ?string $title          = 'Stok Veneer Kering';
     protected static ?int    $navigationSort = 3;
 
+    public string $filterTanggal   = '';
     public string $filterJenisKayu = '';
     public string $filterCoreType  = '';
 
@@ -31,9 +32,14 @@ class StokVeneerKering extends Page
 
     public function getLatestStokProperty()
 {
+    $subquery = ModelStok::query()
+        ->when($this->filterTanggal, fn($q) => $q->whereDate('tanggal_transaksi', '<=', $this->filterTanggal))
+        ->selectRaw('MAX(id) as max_id')
+        ->groupBy('id_ukuran', 'id_jenis_kayu', 'kw');
+
     $latest = ModelStok::with(['ukuran', 'jenisKayu'])
         ->select('stok_veneer_kerings.*')
-        ->join(DB::raw('(SELECT MAX(id) as max_id FROM stok_veneer_kerings GROUP BY id_ukuran, id_jenis_kayu, kw) as latest'), function ($join) {
+        ->joinSub($subquery, 'latest', function ($join) {
             $join->on('stok_veneer_kerings.id', '=', 'latest.max_id');
         })
         ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
@@ -53,12 +59,14 @@ class StokVeneerKering extends Page
             ->where('id_jenis_kayu', $row->id_jenis_kayu)
             ->where('kw', $row->kw)
             ->where('jenis_transaksi', 'masuk')
+            ->when($this->filterTanggal, fn($q) => $q->whereDate('tanggal_transaksi', '<=', $this->filterTanggal))
             ->sum('qty');
 
         $keluar = ModelStok::where('id_ukuran', $row->id_ukuran)
             ->where('id_jenis_kayu', $row->id_jenis_kayu)
             ->where('kw', $row->kw)
             ->where('jenis_transaksi', 'keluar')
+            ->when($this->filterTanggal, fn($q) => $q->whereDate('tanggal_transaksi', '<=', $this->filterTanggal))
             ->sum('qty');
 
         $row->total_lembar = (int) ($masuk - $keluar);

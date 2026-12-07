@@ -695,6 +695,20 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
                     return $filtered;
                 }
             }
+
+            // Jika ada beberapa kategori dengan nama grade yang sama (mis. UTY di veneer & triplek),
+            // cocokkan dengan semua ID grade yang namanya sesuai.
+            $key = strtolower(trim($grade));
+            $matchingIds = Grade::whereRaw('LOWER(nama_grade) = ?', [$key])
+                ->orWhereRaw('LOWER(nama_grade) LIKE ?', ["%{$key}%"])
+                ->pluck('id')
+                ->all();
+            if (! empty($matchingIds)) {
+                $filtered = $c->filter(fn ($i) => in_array($i->id_grade, $matchingIds));
+                if ($filtered->isNotEmpty()) {
+                    return $filtered;
+                }
+            }
         }
 
         if (! $idGrade && ! $grade) {
@@ -864,12 +878,7 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
                 ->where('id_kategori_barang', $idKategori)
                 ->get();
 
-            $hasil = $this->filterByUkuran($all, $idUkuran);
-            if ($hasil->isEmpty()) {
-                continue;
-            }
-
-            $hasil = $this->filterByKayu($hasil, $idJenisKayu);
+            $hasil = $this->filterByKayu($all, $idJenisKayu);
             if ($hasil->isEmpty()) {
                 continue;
             }
@@ -888,6 +897,11 @@ class LaporanProduksiHotPressJurnalSheetV2 implements FromArray, WithColumnWidth
                 if ($byKw->isNotEmpty()) {
                     $hasil = $byKw;
                 }
+            }
+
+            $hasil = $this->filterByUkuran($hasil, $idUkuran);
+            if ($hasil->isEmpty()) {
+                continue;
             }
 
             return [$hasil->first(), $tipe];
