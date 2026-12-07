@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\HppAverageLog;
 use App\Models\HppAverageSummarie;
 use App\Models\JenisKayu;
 use App\Models\Lahan;
@@ -32,6 +33,7 @@ class StokKayu extends Page
     private const ROLE_ADMIN    = ['super_admin', 'Super Admin'];
 
     // ── State ──────────────────────────────────────────────────
+    public string $filterTanggal = '';
     public ?int $activeLahanId = null;
     public string $filterPanjang = '';
     public string $filterJenis = '';
@@ -63,6 +65,24 @@ class StokKayu extends Page
     // ── Computed: ringkasan stok per lahan (untuk sidebar) ─────
     public function getSummariesProperty()
     {
+        if ($this->filterTanggal) {
+            $latestIds = HppAverageLog::query()
+                ->whereNull('grade')
+                ->whereNotNull('id_lahan')
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_lahan', 'id_jenis_kayu', 'panjang');
+
+            return HppAverageLog::with(['lahan', 'jenisKayu'])
+                ->whereIn('id', $latestIds)
+                ->when($this->activeLahanId, fn($q) => $q->where('id_lahan', $this->activeLahanId))
+                ->when($this->filterPanjang, fn($q) => $q->where('panjang', $this->filterPanjang))
+                ->when($this->filterJenis, fn($q) => $q->whereHas('jenisKayu', fn($q2) => $q2->where('nama_kayu', $this->filterJenis)))
+                ->where('stok_batang_after', '>', 0)
+                ->selectRaw('*, stok_batang_after as stok_batang, stok_kubikasi_after as stok_kubikasi, nilai_stok_after as nilai_stok')
+                ->get();
+        }
+
         return HppAverageSummarie::with(['lahan', 'jenisKayu'])
             ->whereNull('grade')
             ->whereNotNull('id_lahan')          // ← TAMBAH INI

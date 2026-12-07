@@ -80,6 +80,24 @@ class DetailPenjualansRelationManager extends RelationManager
                         $set('harga', null);
                     }),
 
+                // ==================== VENEER: TIPE VENEER (URUTAN 1) ====================
+                Select::make('tipe_veneer')
+                    ->label('Tipe Veneer')
+                    ->options([
+                        'jadi'   => 'Veneer Jadi',
+                        'kering' => 'Veneer Kering',
+                        'basah'  => 'Veneer Basah',
+                    ])
+                    ->default('jadi')
+                    ->visible(fn (Get $get) => $get('kategori_barang') === 'veneer')
+                    ->live()
+                    ->afterStateUpdated(function (Set $set) {
+                        $set('id_jenis_kayu', null);
+                        $set('id_ukuran', null);
+                        $set('kw_grade', null);
+                        $set('harga', null);
+                    }),
+
                 // ==================== PLYWOOD SECTION ====================
                 Select::make('ukuran_key')
                     ->label('Ukuran Plywood')
@@ -112,7 +130,13 @@ class DetailPenjualansRelationManager extends RelationManager
                                 ->unique();
                             return JenisKayu::whereIn('id', $ids)->pluck('nama_kayu', 'id');
                         } elseif ($cat === 'veneer') {
-                            return JenisKayu::pluck('nama_kayu', 'id');
+                            $tipe = $get('tipe_veneer') ?? 'jadi';
+                            if ($tipe === 'kering') {
+                                $ids = StokVeneerKering::distinct()->pluck('id_jenis_kayu');
+                            } else {
+                                $ids = StokVeneerJadi::distinct()->pluck('id_jenis_kayu');
+                            }
+                            return JenisKayu::whereIn('id', $ids)->pluck('nama_kayu', 'id');
                         }
                         return [];
                     })
@@ -120,8 +144,47 @@ class DetailPenjualansRelationManager extends RelationManager
                     ->visible(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'veneer']))
                     ->live()
                     ->afterStateUpdated(function (Set $set) {
+                        $set('id_ukuran', null);
                         $set('kw_grade', null);
                         $set('harga', null);
+                    }),
+
+                // ==================== VENEER: UKURAN (URUTAN 3) ====================
+                Select::make('id_ukuran')
+                    ->label('Ukuran Veneer')
+                    ->options(function (Get $get) {
+                        $tipe = $get('tipe_veneer') ?? 'jadi';
+                        $idKayu = $get('id_jenis_kayu');
+                        if (!$idKayu) return [];
+
+                        if ($tipe === 'kering') {
+                            $ukuranIds = StokVeneerKering::where('id_jenis_kayu', $idKayu)
+                                ->distinct()
+                                ->pluck('id_ukuran');
+                            return Ukuran::whereIn('id', $ukuranIds)
+                                ->get()
+                                ->mapWithKeys(fn ($u) => [$u->id => "{$u->panjang} x {$u->lebar} x {$u->tebal} mm"])
+                                ->all();
+                        }
+
+                        $stokDims = StokVeneerJadi::where('id_jenis_kayu', $idKayu)
+                            ->get()
+                            ->map(fn ($s) => static::dimKey($s->panjang, $s->lebar, $s->tebal))
+                            ->unique()
+                            ->all();
+
+                        return Ukuran::all()
+                            ->filter(fn ($u) => in_array(static::dimKey($u->panjang, $u->lebar, $u->tebal), $stokDims))
+                            ->mapWithKeys(fn ($u) => [$u->id => "{$u->panjang} x {$u->lebar} x {$u->tebal} mm"])
+                            ->all();
+                    })
+                    ->searchable()
+                    ->visible(fn (Get $get) => $get('kategori_barang') === 'veneer')
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, Get $get) {
+                        $set('kw_grade', null);
+                        $set('harga', null);
+                        self::autoGenerateNama($set, $get);
                     }),
 
                 Select::make('kw_grade')
@@ -138,8 +201,35 @@ class DetailPenjualansRelationManager extends RelationManager
                                 ->mapWithKeys(fn ($s) => [$s->kw_grade => "{$s->kw_grade} (" . number_format((int) $s->stok_lembar) . " lbr)"])
                                 ->all();
                         } elseif ($cat === 'veneer') {
-                            return Grade::orderBy('nama_grade')
-                                ->pluck('nama_grade', 'nama_grade')
+                            $tipe = $get('tipe_veneer') ?? 'jadi';
+                            $idKayu = $get('id_jenis_kayu');
+                            $idUkuran = $get('id_ukuran');
+                            if (!$idKayu || !$idUkuran) return [];
+
+                            if ($tipe === 'kering') {
+                                $kws = StokVeneerKering::where('id_jenis_kayu', $idKayu)
+                                    ->where('id_ukuran', $idUkuran)
+                                    ->distinct()
+                                    ->pluck('kw');
+
+                                return $kws->mapWithKeys(function ($kw) use ($idKayu, $idUkuran) {
+                                    $latest = StokVeneerKering::where([
+                                        'id_jenis_kayu' => $idKayu,
+                                        'id_ukuran'     => $idUkuran,
+                                        'kw'            => $kw,
+                                    ])->orderBy('tanggal_transaksi', 'desc')->orderBy('id', 'desc')->first();
+                                    $lbr = (int) ($latest?->stok_lembar_sesudah ?? 0);
+                                    return [$kw => "{$kw} (" . number_format($lbr) . " lbr)"];
+                                })->all();
+                            }
+
+                            $ukuran = Ukuran::find($idUkuran);
+                            return StokVeneerJadi::where('id_jenis_kayu', $idKayu)
+                                ->when($ukuran, fn ($q) => $q->where('panjang', (float) $ukuran->panjang)
+                                    ->where('lebar', (float) $ukuran->lebar)
+                                    ->where('tebal', (float) $ukuran->tebal))
+                                ->get()
+                                ->mapWithKeys(fn ($s) => [$s->kw_grade => "{$s->kw_grade} (" . number_format((int) $s->stok_lembar) . " lbr)"])
                                 ->all();
                         }
                         return [];
@@ -150,26 +240,6 @@ class DetailPenjualansRelationManager extends RelationManager
                     ->afterStateUpdated(function (Set $set, Get $get, $state) {
                         self::autoGenerateNama($set, $get);
                     }),
-
-                // ==================== VENEER SECTION ====================
-                Select::make('tipe_veneer')
-                    ->label('Tipe Veneer')
-                    ->options([
-                        'jadi'   => 'Veneer Jadi',
-                        'kering' => 'Veneer Kering',
-                        'basah'  => 'Veneer Basah',
-                    ])
-                    ->default('jadi')
-                    ->visible(fn (Get $get) => $get('kategori_barang') === 'veneer')
-                    ->live(),
-
-                Select::make('id_ukuran')
-                    ->label('Ukuran Veneer')
-                    ->options(fn () => Ukuran::all()->mapWithKeys(fn ($u) => [$u->id => "{$u->panjang} x {$u->lebar} x {$u->tebal} mm"]))
-                    ->searchable()
-                    ->visible(fn (Get $get) => $get('kategori_barang') === 'veneer')
-                    ->live()
-                    ->afterStateUpdated(fn (Set $set, Get $get) => self::autoGenerateNama($set, $get)),
 
                 // ==================== BARANG UMUM SECTION ====================
                 Select::make('id_barang_umum')
@@ -236,6 +306,37 @@ class DetailPenjualansRelationManager extends RelationManager
                             $m3 = $stok ? (float) $stok->stok_kubikasi : 0;
                             $badge = $lbr > 0 ? 'text-success-600' : 'text-danger-600';
                             return new HtmlString("<strong class=\"{$badge} text-lg\">" . number_format($lbr) . " Lembar (" . number_format($m3, 4, ',', '.') . " m³)</strong>");
+                        } elseif ($cat === 'veneer') {
+                            $tipe = $get('tipe_veneer') ?? 'jadi';
+                            $idKayu = $get('id_jenis_kayu');
+                            $idUkuran = $get('id_ukuran');
+                            $kw = $get('kw_grade');
+                            if (!$idKayu || !$idUkuran || !$kw) {
+                                return new HtmlString('<span class="text-gray-400">Pilih tipe, jenis kayu, ukuran, dan grade...</span>');
+                            }
+
+                            if ($tipe === 'kering') {
+                                $latest = StokVeneerKering::where([
+                                    'id_jenis_kayu' => $idKayu,
+                                    'id_ukuran'     => $idUkuran,
+                                    'kw'            => $kw,
+                                ])->orderBy('tanggal_transaksi', 'desc')->orderBy('id', 'desc')->first();
+                                $lbr = (int) ($latest?->stok_lembar_sesudah ?? 0);
+                                $m3 = (float) ($latest?->stok_m3_sesudah ?? 0);
+                            } else {
+                                $ukuran = Ukuran::find($idUkuran);
+                                $stok = StokVeneerJadi::where('id_jenis_kayu', $idKayu)
+                                    ->when($ukuran, fn ($q) => $q->where('panjang', (float) $ukuran->panjang)
+                                        ->where('lebar', (float) $ukuran->lebar)
+                                        ->where('tebal', (float) $ukuran->tebal))
+                                    ->where('kw_grade', $kw)
+                                    ->first();
+                                $lbr = (int) ($stok?->stok_lembar ?? 0);
+                                $m3 = (float) ($stok?->stok_kubikasi ?? 0);
+                            }
+
+                            $badge = $lbr > 0 ? 'text-success-600' : 'text-danger-600';
+                            return new HtmlString("<strong class=\"{$badge} text-lg\">" . number_format($lbr) . " Lembar (" . number_format($m3, 4, ',', '.') . " m³)</strong>");
                         } elseif ($cat === 'barang_umum') {
                             $idB = $get('id_barang_umum');
                             if (!$idB) return '-';
@@ -253,7 +354,7 @@ class DetailPenjualansRelationManager extends RelationManager
                         }
                         return new HtmlString('<span class="text-gray-400">Siap diinput</span>');
                     })
-                    ->visible(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'barang_umum', 'log_core'])),
+                    ->visible(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'veneer', 'barang_umum', 'log_core'])),
 
                 // ==================== DETAIL ITEM ====================
                 TextInput::make('nama_barang')

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\HppVeneerBasahLog;
 use App\Models\HppVeneerBasahSummary;
 use App\Models\JenisKayu;
 use App\Models\ProduksiKedi;
@@ -32,6 +33,7 @@ class StokVeneerBasah extends Page
     protected static ?int    $navigationSort = 2;
 
     // State untuk filtering di UI Blade
+    public string $filterTanggal   = '';
     public string $filterJenisKayu = '';
     public string $filterTebal     = '';
     public string $filterKw        = '';
@@ -243,6 +245,32 @@ class StokVeneerBasah extends Page
 
     public function getSummariesProperty()
     {
+        if ($this->filterTanggal) {
+            $latestIds = HppVeneerBasahLog::query()
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_jenis_kayu', 'panjang', 'lebar', 'tebal', 'kw');
+
+            return HppVeneerBasahLog::with(['jenisKayu'])
+                ->whereIn('id', $latestIds)
+                ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
+                ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))
+                ->when($this->filterKw,        fn($q) => $q->where('kw',        $this->filterKw))
+                ->when(
+                    $this->filterCoreType === 'long',
+                    fn($q) =>
+                    $q->where('panjang', 244)->where('lebar', 122)->where('tebal', '>', 1)
+                )
+                ->when(
+                    $this->filterCoreType === 'short',
+                    fn($q) =>
+                    $q->where('panjang', 122)->where('lebar', 244)->where('tebal', '>', 1)
+                )
+                ->where('stok_lembar_after', '<>', 0)
+                ->selectRaw('*, stok_lembar_after as stok_lembar, stok_kubikasi_after as stok_kubikasi, nilai_stok_after as nilai_stok')
+                ->get();
+        }
+
         return HppVeneerBasahSummary::with(['jenisKayu'])
             ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
             ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))
@@ -278,16 +306,12 @@ class StokVeneerBasah extends Page
 
     public function getTotalNilaiStokProperty(): float
     {
-        return (float) HppVeneerBasahSummary::where('stok_lembar', '<>', 0)
-            ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
-            ->sum('nilai_stok');
+        return (float) $this->summaries->sum('nilai_stok');
     }
 
     public function getTotalLembarProperty(): int
     {
-        return (int) HppVeneerBasahSummary::where('stok_lembar', '<>', 0)
-            ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
-            ->sum('stok_lembar');
+        return (int) $this->summaries->sum('stok_lembar');
     }
 
     public function getCoreTypeLabel($row): ?string

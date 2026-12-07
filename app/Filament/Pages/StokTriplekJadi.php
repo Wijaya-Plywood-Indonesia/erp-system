@@ -28,6 +28,7 @@ class StokTriplekJadi extends Page
     private const TUJUAN_SANDING = 'Produksi Sanding';
 
     // State untuk filtering di UI Blade
+    public string $filterTanggal   = '';
     public string $filterJenisKayu = '';
     public string $filterTebal     = '';
     public string $filterKw        = '';
@@ -38,6 +39,22 @@ class StokTriplekJadi extends Page
 
     public function getSummariesProperty()
     {
+        if ($this->filterTanggal) {
+            $latestIds = HppTriplekJadiLog::query()
+                ->whereDate('tanggal', '<=', $this->filterTanggal)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('id_jenis_kayu', 'panjang', 'lebar', 'tebal', 'kw_grade');
+
+            return HppTriplekJadiLog::with(['jenisKayu'])
+                ->whereIn('id', $latestIds)
+                ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
+                ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))
+                ->when($this->filterKw,        fn($q) => $q->where('kw_grade', $this->filterKw))
+                ->where('stok_lembar_after', '<>', 0)
+                ->selectRaw('*, stok_lembar_after as stok_lembar, stok_kubikasi_after as stok_kubikasi, nilai_stok_after as nilai_stok')
+                ->get();
+        }
+
         return StokTriplekJadiModel::with(['jenisKayu', 'lastLog'])
             ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
             ->when($this->filterTebal,     fn($q) => $q->where('tebal',     $this->filterTebal))
