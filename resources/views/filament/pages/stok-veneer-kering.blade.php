@@ -11,6 +11,17 @@
         <span
             class="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 shrink-0">Filter:</span>
 
+        <div class="flex items-center gap-1">
+            <input type="date" wire:model.live="filterTanggal" title="Stok per Tanggal"
+                class="text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-sm px-2.5 py-1.5 outline-none focus:border-primary-500" />
+            @if ($filterTanggal)
+                <button type="button" wire:click="$set('filterTanggal', '')" title="Reset ke Stok Saat Ini"
+                    class="text-[10px] font-bold px-2 py-1.5 rounded-sm bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300">
+                    ✕
+                </button>
+            @endif
+        </div>
+
         <select wire:model.live="filterJenisKayu"
             class="text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-sm px-3 py-1.5 outline-none focus:ring-1 focus:ring-primary-500 shrink-0">
             <option value="">Semua Jenis Kayu</option>
