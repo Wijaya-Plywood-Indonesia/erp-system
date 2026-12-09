@@ -99,12 +99,21 @@ class PenjualanSyncService
             ]);
         }
 
+        $akuntansiId = null;
+        if (!empty($record->sync_response)) {
+            $decoded = is_array($record->sync_response)
+                ? $record->sync_response
+                : json_decode((string) $record->sync_response, true);
+            $akuntansiId = $decoded['data']['id'] ?? $decoded['id'] ?? null;
+        }
+
         // Semua penjualan dari ERP masuk sebagai COD ke Akuntansi:
         // - metode_pembayaran di ERP hanya menentukan DI MANA nantinya uang dibayarkan
         //   (tunai / transfer), tapi belum berarti uang sudah diterima.
         // - Pembayaran aktual diproses di web Akuntansi lewat menu Pelunasan Penjualan.
         // - jenis_transaksi = 'COD', status_transaksi = 'BELUM DIBAYAR', bayar = 0.
         $payload = [
+            'akuntansi_id' => $akuntansiId ? (int) $akuntansiId : null,
             'no_nota' => $record->no_nota,
             'tanggal' => $record->tanggal ? $record->tanggal->format('Y-m-d') : date('Y-m-d'),
             'nama_customer' => $record->tujuan_nota,
