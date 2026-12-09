@@ -66,7 +66,17 @@ class ReturPenjualanSyncService
             $penjualanIdAkuntansi = $syncData['data']['id'] ?? ($syncData['id'] ?? null);
         }
 
+        // Cari apakah ada ID retur di respon sync sebelumnya
+        $akuntansiId = null;
+        if (!empty($record->sync_response)) {
+            $decoded = is_array($record->sync_response)
+                ? $record->sync_response
+                : json_decode((string) $record->sync_response, true);
+            $akuntansiId = $decoded['data']['id'] ?? ($decoded['id'] ?? null);
+        }
+
         $payload = [
+            'akuntansi_id' => $akuntansiId ? (int) $akuntansiId : null,
             'no_retur' => $record->no_retur,
             'no_nota' => $record->no_nota,
             'penjualan_id_akuntansi' => $penjualanIdAkuntansi,
