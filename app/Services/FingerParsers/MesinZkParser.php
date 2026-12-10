@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
  */
 class MesinZkParser implements FingerParserInterface
 {
+    use ReadsFileFromBottom;
     public function supports(string $firstLine): bool
     {
         $firstLine = trim($firstLine);
@@ -25,27 +26,14 @@ class MesinZkParser implements FingerParserInterface
             && Str::contains($firstLine, "\t");
     }
 
-    public function parse(string $absolutePath): Collection
+    public function parse(string $absolutePath, ?int $batasHariMundur = null): Collection
     {
         $rows = collect();
+        $minDate = null;
+        $useLimit = $batasHariMundur !== null && $batasHariMundur !== 9999;
 
-        $handle = fopen($absolutePath, 'r');
-
-        if (! $handle) {
-            return $rows;
-        }
-
-        $isFirstLine = true;
-
-        while (($line = fgets($handle)) !== false) {
+        foreach ($this->readLinesFromBottom($absolutePath) as $line) {
             $line = rtrim($line, "\r\n");
-
-            if ($isFirstLine) {
-                // Lewati baris header.
-                $isFirstLine = false;
-
-                continue;
-            }
 
             if (trim($line) === '') {
                 continue;
@@ -71,7 +59,7 @@ class MesinZkParser implements FingerParserInterface
             // EnNo selalu kolom index ke-2 (0-based) dari depan.
             $enNo = $columns[2] ?? null;
 
-            if (! $enNo) {
+            if (! $enNo || ! is_numeric($enNo)) {
                 continue;
             }
 
@@ -81,14 +69,20 @@ class MesinZkParser implements FingerParserInterface
                 continue;
             }
 
+            if ($useLimit) {
+                if ($minDate === null) {
+                    $minDate = $waktu->copy()->subDays($batasHariMundur)->format('Y-m-d');
+                } elseif ($waktu->format('Y-m-d') < $minDate) {
+                    break;
+                }
+            }
+
             $rows->push([
                 // Normalisasi: buang leading zero, contoh "000009039" -> "9039".
                 'kode_pegawai' => (string) (int) $enNo,
                 'waktu' => $waktu,
             ]);
         }
-
-        fclose($handle);
 
         return $rows;
     }

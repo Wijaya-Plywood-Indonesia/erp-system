@@ -16,7 +16,7 @@ interface FingerParserInterface
      * Parse isi file menjadi koleksi tap mentah yang seragam.
      * Setiap item: ['kode_pegawai' => string, 'waktu' => \Illuminate\Support\Carbon]
      */
-    public function parse(string $absolutePath): Collection;
+    public function parse(string $absolutePath, ?int $batasHariMundur = null): Collection;
 
     /**
      * Nama format, buat keperluan log/debug.
