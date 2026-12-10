@@ -13,6 +13,7 @@ use Illuminate\Support\Collection;
  */
 class KantorDatParser implements FingerParserInterface
 {
+    use ReadsFileFromBottom;
     public function supports(string $firstLine): bool
     {
         $firstLine = trim($firstLine);
@@ -30,17 +31,13 @@ class KantorDatParser implements FingerParserInterface
         return is_numeric($kode) && (bool) preg_match('/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/', $tanggal);
     }
 
-    public function parse(string $absolutePath): Collection
+    public function parse(string $absolutePath, ?int $batasHariMundur = null): Collection
     {
         $rows = collect();
+        $minDate = null;
+        $useLimit = $batasHariMundur !== null && $batasHariMundur !== 9999;
 
-        $handle = fopen($absolutePath, 'r');
-
-        if (! $handle) {
-            return $rows;
-        }
-
-        while (($line = fgets($handle)) !== false) {
+        foreach ($this->readLinesFromBottom($absolutePath) as $line) {
             $line = trim($line);
 
             if ($line === '') {
@@ -66,6 +63,14 @@ class KantorDatParser implements FingerParserInterface
                 continue;
             }
 
+            if ($useLimit) {
+                if ($minDate === null) {
+                    $minDate = $waktu->copy()->subDays($batasHariMundur)->format('Y-m-d');
+                } elseif ($waktu->format('Y-m-d') < $minDate) {
+                    break;
+                }
+            }
+
             $rows->push([
                 // Normalisasi: buang leading zero supaya konsisten dengan
                 // kode_pegawai di tabel Pegawai.
@@ -73,8 +78,6 @@ class KantorDatParser implements FingerParserInterface
                 'waktu' => $waktu,
             ]);
         }
-
-        fclose($handle);
 
         return $rows;
     }

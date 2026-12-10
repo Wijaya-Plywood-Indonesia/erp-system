@@ -40,23 +40,23 @@ class UploadFingerService
             )
         )->values();
 
-        // 2. Parse semua file jadi tap mentah yang seragam.
+        $settings = \App\Models\PengaturanAbsensi::getSettings();
+        $batasHariMundur = $settings->batas_hari_mundur_upload ?? 7;
+
+        // 2. Parse semua file dari bawah sesuai batas hari mundur agar hemat RAM.
         //    Setiap tap: ['kode_pegawai' => ..., 'waktu' => Carbon, 'tanggal' => 'Y-m-d']
-        $semuaTap = $storedPaths->flatMap(function (string $relativePath) {
+        $semuaTap = $storedPaths->flatMap(function (string $relativePath) use ($batasHariMundur) {
             $absolutePath = Storage::disk(self::DISK)->path($relativePath);
             $parser = $this->parserManager->resolve($absolutePath);
 
-            return $parser->parse($absolutePath)->map(function ($tap) {
+            return $parser->parse($absolutePath, $batasHariMundur)->map(function ($tap) {
                 $tap['tanggal'] = $tap['waktu']->format('Y-m-d');
 
                 return $tap;
             });
         });
 
-        $settings = \App\Models\PengaturanAbsensi::getSettings();
-        $batasHariMundur = $settings->batas_hari_mundur_upload ?? 7;
-
-        if ($batasHariMundur != 9999) {
+        if ($batasHariMundur != 9999 && $semuaTap->isNotEmpty()) {
             $maxDateInFile = $semuaTap->max('tanggal');
             $minDate = Carbon::parse($maxDateInFile)->subDays($batasHariMundur)->format('Y-m-d');
 
