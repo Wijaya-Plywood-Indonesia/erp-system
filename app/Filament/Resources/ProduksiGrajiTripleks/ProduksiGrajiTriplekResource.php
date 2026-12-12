@@ -9,7 +9,6 @@ use App\Filament\Resources\ProduksiGrajiTripleks\Pages\ViewProduksiGrajiTriplek;
 use App\Filament\Resources\ProduksiGrajiTripleks\Schemas\ProduksiGrajiTriplekForm;
 use App\Filament\Resources\ProduksiGrajiTripleks\Schemas\ProduksiGrajiTriplekInfoList;
 use App\Filament\Resources\ProduksiGrajiTripleks\Tables\ProduksiGrajiTripleksTable;
-use App\Filament\Resources\ProduksiHotPresses\RelationManagers\SerahTerimaHpRelationManager;
 use App\Models\ProduksiGrajitriplek;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -50,7 +49,6 @@ class ProduksiGrajiTriplekResource extends Resource
     public static function getRelations(): array
     {
         return [
-            SerahTerimaHpRelationManager::class,
             RelationManagers\PegawaiGrajiTriplekRelationManager::class,
             RelationManagers\MasukGrajiTriplekRelationManager::class,
             RelationManagers\HasilGrajiTriplekRelationManager::class,
