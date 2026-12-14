@@ -50,6 +50,7 @@ class PenjualanSyncService
                 : $item->nama_barang;
 
             $itemsPayload[] = [
+                'kategori_barang' => $item->kategori_barang ?? null,
                 'nama_barang' => $namaBarangKirim,
                 'satuan' => $item->satuan ?? 'pcs',
                 'qty' => $qty,
