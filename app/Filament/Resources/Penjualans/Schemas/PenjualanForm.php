@@ -70,15 +70,17 @@ class PenjualanForm
                                 if ($customer->npwp) {
                                     $set('pembeli_bkp_npwp', $customer->npwp);
                                 }
-                            } else {
-                                // Cari dari akuntansi
+                            }
+
+                            if (!$customer || empty($customer->alamat) || empty($customer->npwp)) {
+                                // Cari dari akuntansi jika belum ada di lokal atau datanya belum lengkap
                                 $syncService = app(CustomerSyncService::class);
                                 $akuntansiCust = $syncService->getCustomerFromAkuntansi($state);
                                 if ($akuntansiCust) {
-                                    if (!empty($akuntansiCust['alamat'])) {
+                                    if (empty($customer?->alamat) && !empty($akuntansiCust['alamat'])) {
                                         $set('alamat', $akuntansiCust['alamat']);
                                     }
-                                    if (!empty($akuntansiCust['npwp'])) {
+                                    if (empty($customer?->npwp) && !empty($akuntansiCust['npwp'])) {
                                         $set('pembeli_bkp_npwp', $akuntansiCust['npwp']);
                                     }
                                 }
