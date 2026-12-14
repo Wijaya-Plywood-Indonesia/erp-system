@@ -96,15 +96,7 @@ class PenjualanForm
                 TextInput::make('alamat')
                     ->label('Alamat')
                     ->maxLength(255)
-                    ->nullable()
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(function ($state, Get $get) {
-                        $nama = $get('tujuan_nota');
-                        if ($nama) {
-                            $npwp = $get('pembeli_bkp_npwp');
-                            app(CustomerSyncService::class)->syncCustomer($nama, $state, $npwp);
-                        }
-                    }),
+                    ->nullable(),
 
                 // ===== Field berikut hanya untuk orang kantor =====
 
