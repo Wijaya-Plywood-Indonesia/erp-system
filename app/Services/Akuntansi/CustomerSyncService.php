@@ -18,36 +18,25 @@ class CustomerSyncService
             return null;
         }
 
-        // 1. Simpan / perbarui juga di master Customer lokal erp-system
+        // 1. Simpan di master Customer lokal erp-system hanya jika belum ada (tidak auto-update)
+        $isNewCustomer = false;
         try {
             $customer = Customer::whereRaw('LOWER(TRIM(nama)) = ?', [mb_strtolower($nama)])->first();
-            if ($customer) {
-                $customerUpdated = false;
-                if (!empty($alamat) && (empty($customer->alamat) || $customer->alamat !== $alamat)) {
-                    $customer->alamat = $alamat;
-                    $customerUpdated = true;
-                }
-                if (!empty($npwp) && (empty($customer->npwp) || $customer->npwp !== $npwp)) {
-                    $customer->npwp = $npwp;
-                    $customerUpdated = true;
-                }
-                if (!empty($telepon) && (empty($customer->telepon) || $customer->telepon !== $telepon)) {
-                    $customer->telepon = $telepon;
-                    $customerUpdated = true;
-                }
-                if ($customerUpdated) {
-                    $customer->save();
-                }
-            } else {
+            if (!$customer) {
                 $customer = Customer::create([
                     'nama' => $nama,
                     'alamat' => $alamat,
                     'npwp' => $npwp,
                     'telepon' => $telepon,
                 ]);
+                $isNewCustomer = true;
             }
         } catch (\Throwable $e) {
-            Log::warning('Gagal update master Customer lokal ERP: ' . $e->getMessage());
+            Log::warning('Gagal simpan master Customer lokal ERP: ' . $e->getMessage());
+        }
+
+        if (!$isNewCustomer) {
+            return null;
         }
 
         // 2. Kirim langsung ke Web Akuntansi
