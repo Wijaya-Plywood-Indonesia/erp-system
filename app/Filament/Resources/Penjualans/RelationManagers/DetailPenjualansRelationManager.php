@@ -476,9 +476,8 @@ class DetailPenjualansRelationManager extends RelationManager
         $potongan = (float) ($get('potongan') ?? 0);
         $hitKbk = $get('hit_kbk') ?: 'b';
         $m3 = $get('custom_m3') !== null && $get('custom_m3') !== '' ? (float) $get('custom_m3') : null;
-        $pakaiPpn = (bool) ($livewire?->ownerRecord?->pakai_ppn ?? true);
 
-        $subtotal = \App\Http\Controllers\PenjualanCetakController::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, 11.0, $pakaiPpn);
+        $subtotal = \App\Http\Controllers\PenjualanCetakController::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, 11.0, false);
         $set('subtotal', $subtotal);
     }
 
@@ -639,9 +638,8 @@ class DetailPenjualansRelationManager extends RelationManager
                             $potongan = (float) ($data['potongan'] ?? 0);
                             $hitKbk = $data['hit_kbk'] ?? 'b';
                             $m3 = isset($data['custom_m3']) && $data['custom_m3'] !== null ? (float) $data['custom_m3'] : null;
-                            $pakaiPpn = (bool) ($livewire->ownerRecord->pakai_ppn ?? false);
 
-                            $data['subtotal'] = \App\Http\Controllers\PenjualanCetakController::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, 11.0, $pakaiPpn);
+                            $data['subtotal'] = \App\Http\Controllers\PenjualanCetakController::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, 11.0, false);
                         }
                         return $data;
                     }),
@@ -730,9 +728,8 @@ class DetailPenjualansRelationManager extends RelationManager
                             $potongan = (float) ($data['potongan'] ?? 0);
                             $hitKbk = $data['hit_kbk'] ?? 'b';
                             $m3 = isset($data['custom_m3']) && $data['custom_m3'] !== null ? (float) $data['custom_m3'] : null;
-                            $pakaiPpn = (bool) ($livewire->ownerRecord->pakai_ppn ?? false);
 
-                            $data['subtotal'] = \App\Http\Controllers\PenjualanCetakController::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, 11.0, $pakaiPpn);
+                            $data['subtotal'] = \App\Http\Controllers\PenjualanCetakController::calculateItemSubtotal($qty, $harga, $potongan, $m3, $hitKbk, 11.0, false);
                         }
                         return $data;
                     }),

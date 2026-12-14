@@ -20,11 +20,16 @@ class MasukGrajiTripleksTable
                 'barangSetengahJadiHp.grade.kategoriBarang',
                 'barangSetengahJadiHp.ukuran',
                 'serahTerimaHp.triplekMthMutasiKeluar.jenisKayu',
+                'stokTriplekMth.jenisKayu',
             ]))
             ->columns([
                 TextColumn::make('jenis_barang_display')
                     ->label('Jenis Barang')
                     ->getStateUsing(function ($record) {
+                        if ($record->stokTriplekMth !== null) {
+                            return $record->stokTriplekMth->jenisKayu?->nama_kayu ?? '-';
+                        }
+
                         // Barang dari Gudang Triplek Mentah tidak punya
                         // barangSetengahJadiHp — ambil dari mutasi keluar.
                         if ($record->serahTerimaHp?->id_triplek_mth_mutasi_keluar !== null) {
@@ -46,6 +51,12 @@ class MasukGrajiTripleksTable
                 TextColumn::make('grade_display')
                     ->label('Grade')
                     ->getStateUsing(function ($record) {
+                        if ($record->stokTriplekMth !== null) {
+                            $kwGrade = $record->stokTriplekMth->kw_grade ?? '-';
+
+                            return "Plywood | {$kwGrade}";
+                        }
+
                         // Barang dari Gudang Triplek Mentah selalu berkategori
                         // Plywood (tidak menyimpan field kategori sendiri).
                         if ($record->serahTerimaHp?->id_triplek_mth_mutasi_keluar !== null) {
@@ -63,6 +74,12 @@ class MasukGrajiTripleksTable
                 TextColumn::make('ukuran_display')
                     ->label('Ukuran')
                     ->getStateUsing(function ($record) {
+                        if ($record->stokTriplekMth !== null) {
+                            $m = $record->stokTriplekMth;
+
+                            return ($m->panjang + 0).'mm x '.($m->lebar + 0).'mm x '.($m->tebal + 0).'mm';
+                        }
+
                         // Barang dari Gudang Triplek Mentah tidak punya
                         // barangSetengahJadiHp — rakit dimensi dari mutasi keluar.
                         if ($record->serahTerimaHp?->id_triplek_mth_mutasi_keluar !== null) {
