@@ -43,6 +43,19 @@ class HasilGrajiTriplekForm
                             $hasilTotal = $hasilTotalQuery->sum('isi');
 
                             $sisa = $modalTotal - $hasilTotal;
+                            if ($sisa <= 0) {
+                                $hasNullModal = \App\Models\MasukGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)
+                                    ->whereNull('id_barang_setengah_jadi_hp')
+                                    ->exists();
+                                if ($hasNullModal) {
+                                    $allModal = \App\Models\MasukGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)->sum('isi');
+                                    $allHasilQuery = \App\Models\HasilGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id);
+                                    if ($record) {
+                                        $allHasilQuery->where('id', '!=', $record->id);
+                                    }
+                                    $sisa = $allModal - $allHasilQuery->sum('isi');
+                                }
+                            }
                             if ($sisa > 0) {
                                 $set('isi', max(0, $sisa));
                             }
@@ -159,9 +172,20 @@ class HasilGrajiTriplekForm
                                 $hasNullModal = \App\Models\MasukGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)
                                     ->whereNull('id_barang_setengah_jadi_hp')
                                     ->exists();
-                                    
-                                // Jika ada, maka validasi kuantitas tidak diketatkan (bebas)
-                                if ($hasNullModal) return;
+
+                                if ($hasNullModal) {
+                                    $allModal = \App\Models\MasukGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)->sum('isi');
+                                    $allHasilQuery = \App\Models\HasilGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id);
+                                    if ($record) {
+                                        $allHasilQuery->where('id', '!=', $record->id);
+                                    }
+                                    $sisaTotal = $allModal - $allHasilQuery->sum('isi');
+                                    if ($value > $sisaTotal) {
+                                        $fail("Jumlah isi melebihi sisa yang tersedia dari Modal ({$sisaTotal}).");
+                                    }
+
+                                    return;
+                                }
 
                                 $modalTotal = \App\Models\MasukGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)
                                     ->where('id_barang_setengah_jadi_hp', $idBarang)
