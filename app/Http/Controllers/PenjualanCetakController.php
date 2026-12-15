@@ -272,6 +272,7 @@ class PenjualanCetakController extends Controller
 
             $items[] = (object) [
                 'id_detail' => $detail->id,
+                'kategori_barang' => $detail->kategori_barang ?? null,
                 'nama_barang' => $namaBarang,
                 'nama_barang_asli' => $namaMasterAsli,
                 'satuan' => $satuan,
