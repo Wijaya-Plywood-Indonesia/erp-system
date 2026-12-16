@@ -17,11 +17,15 @@ class HasilGrajiTriplekForm
             ->components([
 
                 Select::make('id_barang_setengah_jadi_hp')
-                    ->label('Modal')
+                    ->label(fn (?\App\Models\HasilGrajiTriplek $record) => $record?->parent_id ? 'Jenis / Grade / Ukuran Hasil' : 'Modal')
                     ->required()
                     ->searchable()
                     ->live()
                     ->afterStateUpdated(function ($state, callable $set, $livewire, ?\App\Models\HasilGrajiTriplek $record) {
+                        if ($record?->parent_id) {
+                            return;
+                        }
+
                         if (!$state) {
                             $set('isi', null);
                             return;
@@ -75,6 +79,18 @@ class HasilGrajiTriplekForm
                             })
                             ->joinRelationship('jenisBarang')
                             ->joinRelationship('ukuran');
+
+                        if ($record?->parent_id) {
+                            return $query->get()->mapWithKeys(fn ($item) => [
+                                $item->id => sprintf(
+                                    '%s | %s | %s | %s',
+                                    $item->grade?->kategoriBarang?->nama_kategori ?? '-',
+                                    $item->ukuran?->nama_ukuran ?? '-',
+                                    $item->grade?->nama_grade ?? '-',
+                                    $item->jenisBarang?->nama_jenis_barang ?? '-'
+                                ),
+                            ]);
+                        }
 
                         $ownerRecord = method_exists($livewire, 'getOwnerRecord') ? $livewire->getOwnerRecord() : null;
                         
