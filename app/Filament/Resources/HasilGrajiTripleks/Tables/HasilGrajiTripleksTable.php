@@ -2,16 +2,18 @@
 
 namespace App\Filament\Resources\HasilGrajiTripleks\Tables;
 
+use App\Models\BarangSetengahJadiHp;
 use App\Models\HasilGrajiTriplek;
 use App\Models\SerahTerimaHp;
 use App\Models\SerahTerimaTriplekJadi;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -80,13 +82,15 @@ class HasilGrajiTripleksTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with([
-                'barangSetengahJadiHp.jenisBarang',
-                'barangSetengahJadiHp.grade.kategoriBarang',
-                'barangSetengahJadiHp.ukuran',
-                'serahTerimaHp',
-                'serahTerimaTriplekJadi',
-            ]))
+            ->modifyQueryUsing(fn ($query) => $query
+                ->where('isi', '>', 0)
+                ->with([
+                    'barangSetengahJadiHp.jenisBarang',
+                    'barangSetengahJadiHp.grade.kategoriBarang',
+                    'barangSetengahJadiHp.ukuran',
+                    'serahTerimaHp',
+                    'serahTerimaTriplekJadi',
+                ]))
             ->columns([
 
                 TextColumn::make('no_palet')
@@ -230,12 +234,90 @@ class HasilGrajiTripleksTable
             ])
 
             ->headerActions([
-                CreateAction::make()
-                    ->hidden(fn ($livewire) => $livewire->ownerRecord?->validasiTerakhir?->status === 'divalidasi'
-                    ),
+                //
             ])
 
             ->recordActions([
+                Action::make('potong')
+                    ->label('Potong')
+                    ->icon('heroicon-o-scissors')
+                    ->color('warning')
+                    ->visible(fn (HasilGrajiTriplek $record, $livewire) => static::resolveSerahTerima($record) === null
+                        && $record->parent_id === null
+                        && $record->isi > 0
+                        && $livewire->ownerRecord?->validasiTerakhir?->status !== 'divalidasi'
+                    )
+                    ->modalHeading('Potong Plywood')
+                    ->modalDescription(fn (HasilGrajiTriplek $record) => sprintf(
+                        'Modal: Palet %s | %s (%s) | Jumlah saat ini: %s',
+                        $record->no_palet ?? '-',
+                        $record->barangSetengahJadiHp?->ukuran?->nama_ukuran ?? '-',
+                        $record->barangSetengahJadiHp?->grade?->nama_grade ?? '-',
+                        $record->isi ?? 0
+                    ))
+                    ->form(fn (HasilGrajiTriplek $record) => [
+                        TextInput::make('jumlah_dipotong')
+                            ->label('Jumlah Asal yang Dipotong')
+                            ->numeric()
+                            ->required()
+                            ->minValue(1)
+                            ->maxValue($record->isi)
+                            ->default($record->isi)
+                            ->live()
+                            ->afterStateUpdated(fn ($state, callable $set) => $set('isi', $state ? (int) $state * 2 : null))
+                            ->helperText("Akan mengurangi jumlah pada record asal (saat ini: {$record->isi})."),
+
+                        Select::make('id_barang_setengah_jadi_hp')
+                            ->label('Jenis / Grade / Ukuran Hasil')
+                            ->required()
+                            ->searchable()
+                            ->options(fn () => BarangSetengahJadiHp::with(['jenisBarang', 'grade', 'ukuran'])
+                                ->get()
+                                ->mapWithKeys(fn ($item) => [
+                                    $item->id => sprintf(
+                                        '%s | %s | %s',
+                                        $item->jenisBarang?->nama_jenis_barang ?? '-',
+                                        $item->grade?->nama_grade ?? '-',
+                                        $item->ukuran?->nama_ukuran ?? '-'
+                                    ),
+                                ]))
+                            ->default($record->id_barang_setengah_jadi_hp),
+
+                        TextInput::make('no_palet')
+                            ->label('No. Palet Hasil')
+                            ->maxLength(255)
+                            ->default($record->no_palet),
+
+                        TextInput::make('isi')
+                            ->label('Jumlah Hasil')
+                            ->numeric()
+                            ->required()
+                            ->minValue(1)
+                            ->default(((int) $record->isi) * 2),
+                    ])
+                    ->action(function (HasilGrajiTriplek $record, array $data): void {
+                        DB::transaction(function () use ($record, $data): void {
+                            $jumlahDipotong = (int) ($data['jumlah_dipotong'] ?? 0);
+                            $sisaAsal = max(0, (int) $record->isi - $jumlahDipotong);
+
+                            $record->update(['isi' => $sisaAsal]);
+
+                            HasilGrajiTriplek::create([
+                                'id_produksi_graji_triplek' => $record->id_produksi_graji_triplek,
+                                'parent_id' => $record->id,
+                                'jumlah_dipotong' => $jumlahDipotong,
+                                'id_barang_setengah_jadi_hp' => $data['id_barang_setengah_jadi_hp'],
+                                'no_palet' => $data['no_palet'] ?? null,
+                                'isi' => (int) $data['isi'],
+                            ]);
+                        });
+
+                        Notification::make()
+                            ->title('Plywood berhasil dipotong')
+                            ->success()
+                            ->send();
+                    }),
+
                 Action::make('serah')
                     ->label('Serah')
                     ->icon('heroicon-o-paper-airplane')
