@@ -11,10 +11,22 @@ class HasilGrajiTriplek extends Model
 
     protected $fillable = [
         'id_produksi_graji_triplek',
+        'parent_id',
+        'jumlah_dipotong',
         'id_barang_setengah_jadi_hp',
         'no_palet',
         'isi',
     ];
+
+    public function parent()
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    public function children()
+    {
+        return $this->hasMany(self::class, 'parent_id');
+    }
 
     public function produksiGrajiTriplek()
     {
@@ -36,6 +48,10 @@ class HasilGrajiTriplek extends Model
         });
 
         static::deleted(function ($model) {
+            if ($model->parent_id && $model->jumlah_dipotong > 0) {
+                static::whereKey($model->parent_id)->increment('isi', (int) $model->jumlah_dipotong);
+            }
+
             if ($model->id_produksi_graji_triplek) {
                 ProductionUpdated::dispatch($model->id_produksi_graji_triplek, 'graji_triplek');
             }
