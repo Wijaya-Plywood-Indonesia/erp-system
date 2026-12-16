@@ -229,6 +229,21 @@ class PenjualanStockService
         $idJenisKayu = $detail->id_jenis_kayu;
         $panjang = $detail->ukuran_key !== null && $detail->ukuran_key !== '' ? (float) $detail->ukuran_key : null;
 
+        // Fallback: parse dari nama_barang ("Log Core - {namaKayu} ({panjang} cm)") jika field belum tersimpan
+        if ((!$idJenisKayu || $panjang === null) && preg_match('/^Log Core\s*-\s*(.+?)\s*\((\d+(?:[\.,]\d+)?)\s*cm\)/i', (string) $detail->nama_barang, $m)) {
+            if ($panjang === null) {
+                $panjang = (float) str_replace(',', '.', $m[2]);
+            }
+            if (!$idJenisKayu) {
+                $namaKayu = trim($m[1]);
+                if (preg_match('/^Kayu #(\d+)$/i', $namaKayu, $km)) {
+                    $idJenisKayu = (int) $km[1];
+                } else {
+                    $idJenisKayu = \App\Models\JenisKayu::where('nama_kayu', $namaKayu)->value('id');
+                }
+            }
+        }
+
         if (!$idJenisKayu || $panjang === null) {
             Log::warning("Data jenis kayu / panjang Log Core tidak lengkap untuk detail #{$detail->id} - {$detail->nama_barang}");
             return;
