@@ -110,6 +110,7 @@ class DetailPenjualansRelationManager extends RelationManager
                     ->placeholder('Pilih ukuran dari stok')
                     ->searchable()
                     ->visible(fn (Get $get) => $get('kategori_barang') === 'plywood')
+                    ->dehydrated(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'log_core']))
                     ->live()
                     ->afterStateUpdated(function (Set $set) {
                         $set('id_jenis_kayu', null);
@@ -142,6 +143,7 @@ class DetailPenjualansRelationManager extends RelationManager
                     })
                     ->searchable()
                     ->visible(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'veneer']))
+                    ->dehydrated(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'veneer', 'log_core']))
                     ->live()
                     ->afterStateUpdated(function (Set $set) {
                         $set('id_ukuran', null);
@@ -236,6 +238,7 @@ class DetailPenjualansRelationManager extends RelationManager
                     })
                     ->searchable()
                     ->visible(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'veneer']))
+                    ->dehydrated(fn (Get $get) => in_array($get('kategori_barang'), ['plywood', 'veneer', 'log_core']))
                     ->live()
                     ->afterStateUpdated(function (Set $set, Get $get, $state) {
                         self::autoGenerateNama($set, $get);
