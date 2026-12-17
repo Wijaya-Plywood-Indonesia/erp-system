@@ -12,7 +12,9 @@ use App\Models\VeneerJadiMutasiKeluar;
 use App\Models\VeneerJadiMutasiKeluarPalet;
 use App\Models\VeneerMutasi;
 use App\Models\VeneerMutasiDetail;
+use App\Services\HppVeneerJadiService;
 use App\Services\SerahTerimaVeneerJadiService;
+use App\Support\Hpp\KomponenHpp;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Carbon\Carbon;
@@ -379,79 +381,26 @@ class GudangVeneerJadi extends Page
                 $user = Auth::user();
                 $userName = $user?->name ?? 'System';
 
-                $stokInduk = StokVeneerJadi::where('id_jenis_kayu', $record->id_jenis_kayu)
-                    ->where('panjang', $record->panjang)
-                    ->where('lebar', $record->lebar)
-                    ->where('tebal', $record->tebal)
-                    ->where('kw_grade', $record->kw_grade)
-                    ->lockForUpdate()
-                    ->first();
+                // HPP per m³ + rincian sudah dihitung saat diserahkan dari repair
+                $komponen = KomponenHpp::dari($record->komposisi)->rekonsiliasi((float) $record->hpp_average);
 
-                if (! $stokInduk) {
-                    $stokInduk = StokVeneerJadi::create([
-                        'id_jenis_kayu' => $record->id_jenis_kayu,
-                        'panjang' => $record->panjang,
-                        'lebar' => $record->lebar,
-                        'tebal' => $record->tebal,
-                        'kw_grade' => $record->kw_grade,
-                        'stok_lembar' => 0,
-                        'stok_kubikasi' => 0,
-                        'nilai_stok' => 0,
-                        'hpp_average' => 0,
-                        'hpp_pekerja_last' => 0,
-                        'hpp_bahan_penolong_last' => 0,
-                        'id_last_log' => null,
-                    ]);
-                }
-
-                $stokLembarBefore = $stokInduk->stok_lembar;
-                $stokKubikasiBefore = $stokInduk->stok_kubikasi;
-                $nilaiStokBefore = $stokInduk->nilai_stok;
-
-                $stokLembarAfter = $stokLembarBefore + $record->stok_lembar;
-                $stokKubikasiAfter = $stokKubikasiBefore + $record->stok_kubikasi;
-                $nilaiStokAfter = $nilaiStokBefore + $record->nilai_stok;
-                $hppAverageAfter = $stokLembarAfter > 0
-                    ? ($nilaiStokAfter / $stokLembarAfter)
-                    : 0;
-
-                $log = HppVeneerJadiLog::create([
-                    'id_jenis_kayu' => $record->id_jenis_kayu,
-                    'panjang' => $record->panjang,
-                    'lebar' => $record->lebar,
-                    'tebal' => $record->tebal,
-                    'kw_grade' => $record->kw_grade,
-                    'tanggal' => now(),
-                    'tipe_transaksi' => 'MASUK',
-                    'referensi_type' => GudangModel::class,
-                    'referensi_id' => $record->id,
-                    'total_lembar' => $record->stok_lembar,
-                    'total_kubikasi' => $record->stok_kubikasi,
-                    'hpp_pekerja' => $record->hpp_pekerja_last ?? 0,
-                    'hpp_bahan_penolong' => $record->hpp_bahan_penolong_last ?? 0,
-                    'hpp_average' => $hppAverageAfter,
-                    'nilai_stok' => $record->nilai_stok,
-                    'stok_lembar_before' => $stokLembarBefore,
-                    'stok_kubikasi_before' => $stokKubikasiBefore,
-                    'nilai_stok_before' => $nilaiStokBefore,
-                    'stok_lembar_after' => $stokLembarAfter,
-                    'stok_kubikasi_after' => $stokKubikasiAfter,
-                    'nilai_stok_after' => $nilaiStokAfter,
-                    'keterangan' => sprintf(
+                app(HppVeneerJadiService::class)->catatMasuk(
+                    idJenisKayu: (int) $record->id_jenis_kayu,
+                    panjang: (float) $record->panjang,
+                    lebar: (float) $record->lebar,
+                    tebal: (float) $record->tebal,
+                    kw: (string) $record->kw_grade,
+                    lembar: (float) $record->stok_lembar,
+                    komponen: $komponen,
+                    jalur: $record->jalur ?: 'repair',
+                    keterangan: sprintf(
                         '%s, diterima oleh: %s pada %s',
                         $record->keterangan ?? 'Produksi Repair',
                         $userName,
                         now()->translatedFormat('d F Y H:i')
                     ),
-                ]);
-
-                $stokInduk->update([
-                    'stok_lembar' => $stokLembarAfter,
-                    'stok_kubikasi' => $stokKubikasiAfter,
-                    'nilai_stok' => $nilaiStokAfter,
-                    'hpp_average' => $hppAverageAfter,
-                    'id_last_log' => $log->id,
-                ]);
+                    referensi: $record,
+                );
 
                 $record->update([
                     'status_gudang' => 'sudah diterima',
@@ -1039,89 +988,34 @@ class GudangVeneerJadi extends Page
                 $user = Auth::user();
                 $userName = $user?->name ?? 'System';
 
-                $stokInduk = StokVeneerJadi::where('id_jenis_kayu', $jenisKayu->id)
-                    ->where('panjang', $ukuran->panjang)
-                    ->where('lebar', $ukuran->lebar)
-                    ->where('tebal', $ukuran->tebal)
-                    ->where('kw_grade', $kw)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $stokInduk) {
-                    $stokInduk = StokVeneerJadi::create([
-                        'id_jenis_kayu' => $jenisKayu->id,
-                        'panjang' => $ukuran->panjang,
-                        'lebar' => $ukuran->lebar,
-                        'tebal' => $ukuran->tebal,
-                        'kw_grade' => $kw,
-                        'stok_lembar' => 0,
-                        'stok_kubikasi' => 0,
-                        'nilai_stok' => 0,
-                        'hpp_average' => 0,
-                        'hpp_pekerja_last' => 0,
-                        'hpp_bahan_penolong_last' => 0,
-                        'id_last_log' => null,
-                    ]);
-                }
-
-                $kubikasiMasuk = $this->hitungKubikasi($ukuran->panjang, $ukuran->lebar, $ukuran->tebal, (int) $lembar);
-
-                $stokLembarBefore = $stokInduk->stok_lembar;
-                $stokKubikasiBefore = $stokInduk->stok_kubikasi;
-                $nilaiStokBefore = $stokInduk->nilai_stok;
-
-                $stokLembarAfter = $stokLembarBefore + $lembar;
-                $stokKubikasiAfter = $stokKubikasiBefore + $kubikasiMasuk;
-                $nilaiStokAfter = $nilaiStokBefore; // HPP belum dihitung
-                $hppAverageAfter = $stokLembarAfter > 0
-                    ? ($nilaiStokAfter / $stokLembarAfter)
-                    : 0;
-
                 $labelSumber = match ($fresh->tipe_sumber) {
                     'dryer' => 'Press Dryer',
                     'kedi' => 'Kedi',
                     'joint' => 'Joint',
+                    'gudang' => 'Gudang Veneer Kering',
                     default => '-',
                 };
 
-                $log = HppVeneerJadiLog::create([
-                    'id_jenis_kayu' => $jenisKayu->id,
-                    'panjang' => $ukuran->panjang,
-                    'lebar' => $ukuran->lebar,
-                    'tebal' => $ukuran->tebal,
-                    'kw_grade' => $kw,
-                    'tanggal' => now(),
-                    'tipe_transaksi' => 'MASUK',
-                    'referensi_type' => SerahTerimaVeneerKering::class,
-                    'referensi_id' => $fresh->id,
-                    'total_lembar' => $lembar,
-                    'total_kubikasi' => $kubikasiMasuk,
-                    'hpp_pekerja' => 0,
-                    'hpp_bahan_penolong' => 0,
-                    'hpp_average' => $hppAverageAfter,
-                    'nilai_stok' => 0,
-                    'stok_lembar_before' => $stokLembarBefore,
-                    'stok_kubikasi_before' => $stokKubikasiBefore,
-                    'nilai_stok_before' => $nilaiStokBefore,
-                    'stok_lembar_after' => $stokLembarAfter,
-                    'stok_kubikasi_after' => $stokKubikasiAfter,
-                    'nilai_stok_after' => $nilaiStokAfter,
-                    'keterangan' => sprintf(
+                $hpp = app(HppVeneerJadiService::class);
+
+                $hpp->catatMasuk(
+                    idJenisKayu: (int) $jenisKayu->id,
+                    panjang: (float) $ukuran->panjang,
+                    lebar: (float) $ukuran->lebar,
+                    tebal: (float) $ukuran->tebal,
+                    kw: $kw,
+                    lembar: (float) $lembar,
+                    komponen: $hpp->komponenInput($fresh),
+                    jalur: $fresh->tipe_sumber === 'joint' ? 'joint' : 'kering_langsung',
+                    keterangan: sprintf(
                         'Terima veneer jadi dari %s, diserahkan oleh: %s, diterima oleh: %s pada %s',
                         $labelSumber,
                         $fresh->diserahkan_oleh,
                         $userName,
                         now()->translatedFormat('d F Y H:i')
                     ),
-                ]);
-
-                $stokInduk->update([
-                    'stok_lembar' => $stokLembarAfter,
-                    'stok_kubikasi' => $stokKubikasiAfter,
-                    'nilai_stok' => $nilaiStokAfter,
-                    'hpp_average' => $hppAverageAfter,
-                    'id_last_log' => $log->id,
-                ]);
+                    referensi: $fresh,
+                );
 
                 $fresh->update([
                     'diterima_oleh' => $userName.' - Gudang Veneer Jadi',
