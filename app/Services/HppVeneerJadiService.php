@@ -487,6 +487,12 @@ class HppVeneerJadiService
     {
         $u = $modal->ukuran;
 
+        // AF = sisa potongan: biaya bahannya sudah ditanggung hasil utama, jadi hanya kena ongkos repair.
+        // Mengambil rata-rata stok AF sendiri membuat ongkos menumpuk berulang di tiap putaran.
+        if (strtoupper((string) $modal->kw) === 'AF') {
+            return KomponenHpp::kosong();
+        }
+
         if ($modal->sumber === 'veneer_jadi' && $u) {
             if ($this->stokUlang !== null) {
                 $kunci = $this->kunciStok($modal->id_jenis_kayu, $u->panjang, $u->lebar, $u->tebal, $modal->kw);
