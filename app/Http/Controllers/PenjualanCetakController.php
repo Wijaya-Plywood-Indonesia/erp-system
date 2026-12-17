@@ -386,7 +386,7 @@ class PenjualanCetakController extends Controller
     /**
      * Reset harga ke kosong / default
      */
-    public function resetItems(Penjualan $record)
+    public function resetItems(Request $request, Penjualan $record)
     {
         $details = DetailPenjualan::with('jenisKayu')
             ->where('penjualan_id', $record->id)
@@ -479,6 +479,24 @@ class PenjualanCetakController extends Controller
             'ppn_nominal' => $ppnNominal,
             'total' => $totalAkhir,
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Berhasil mereset harga dan nama barang ke default.',
+                'items' => collect($items)->map(fn ($item) => [
+                    'id_detail' => $item->id_detail ?? null,
+                    'nama_barang' => $item->nama_barang,
+                    'harga' => $item->harga ?? 0,
+                    'potongan' => $item->potongan ?? 0,
+                    'subtotal' => $item->subtotal ?? 0,
+                    'harga_formatted' => self::formatRupiah($item->harga ?? 0),
+                    'subtotal_formatted' => self::formatRupiah($item->subtotal ?? 0),
+                ])->values(),
+                'grand_total' => $grandTotal,
+                'ppn_nominal' => $ppnNominal,
+                'total_akhir' => $totalAkhir,
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Berhasil mereset harga dan nama barang ke default.');
     }

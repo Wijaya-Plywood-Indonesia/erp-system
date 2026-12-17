@@ -102,7 +102,7 @@ class ModalPilihVeneer extends Model
                 if (!$stokAsalJadi) return;
 
                 $kubikasiPindah = ($stokAsalJadi->panjang * $stokAsalJadi->lebar * $stokAsalJadi->tebal * $jumlah) / 10000000;
-                $nilaiPindah = $stokAsalJadi->hpp_average * $jumlah;
+                $nilaiPindah = $stokAsalJadi->hpp_average * $kubikasiPindah; // HPP per m³
 
                 $stokLembarBefore = $stokAsalJadi->stok_lembar;
                 $stokKubikasiBefore = $stokAsalJadi->stok_kubikasi;
@@ -201,7 +201,7 @@ class ModalPilihVeneer extends Model
                 if (!$stokAsalJadi) return;
 
                 $kubikasiPindah = ($stokAsalJadi->panjang * $stokAsalJadi->lebar * $stokAsalJadi->tebal * $jumlah) / 10000000;
-                $nilaiPindah = $stokAsalJadi->hpp_average * $jumlah;
+                $nilaiPindah = $stokAsalJadi->hpp_average * $kubikasiPindah; // HPP per m³
 
                 $stokLembarBefore = $stokAsalJadi->stok_lembar;
                 $stokKubikasiBefore = $stokAsalJadi->stok_kubikasi;
@@ -210,7 +210,7 @@ class ModalPilihVeneer extends Model
                 $stokLembarAfter = $stokLembarBefore + $jumlah;
                 $stokKubikasiAfter = $stokKubikasiBefore + $kubikasiPindah;
                 $nilaiStokAfter = $nilaiStokBefore + $nilaiPindah;
-                $hppAverageBaru = $stokLembarAfter > 0 ? ($nilaiStokAfter / $stokLembarAfter) : 0;
+                $hppAverageBaru = $stokKubikasiAfter > 0 ? ($nilaiStokAfter / $stokKubikasiAfter) : 0;
 
                 $logMasuk = HppVeneerJadiLog::create([
                     'id_jenis_kayu' => $stokAsalJadi->id_jenis_kayu,
