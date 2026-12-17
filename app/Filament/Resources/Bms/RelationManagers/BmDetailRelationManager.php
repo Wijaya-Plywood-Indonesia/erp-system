@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Bms\RelationManagers;
 
 use App\Filament\Resources\Bks\Actions\TambahItemGroup;
+use App\Filament\Resources\Bks\Actions\EditItemAction;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
@@ -29,6 +30,7 @@ class BmDetailRelationManager extends RelationManager
             ])
             ->headerActions([TambahItemGroup::make(false)])
             ->recordActions([
+                EditItemAction::make(),
                 DeleteAction::make()->iconButton()->visible(fn () => ! $this->getOwnerRecord()->terkunci()),
             ]);
     }
