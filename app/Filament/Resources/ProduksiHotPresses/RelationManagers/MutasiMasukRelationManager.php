@@ -178,7 +178,7 @@ class MutasiMasukRelationManager extends RelationManager
                                     }
 
                                     $kubikasiPalet = ($mk->panjang * $mk->lebar * $mk->tebal * $qty) / 10000000;
-                                    $nilaiPalet    = round($qty * (float) $stok->hpp_average, 2);
+                                    $nilaiPalet    = round($kubikasiPalet * (float) $stok->hpp_average, 2); // HPP per m³
 
                                     $before = [
                                         'lembar'   => (int) $stok->stok_lembar,
