@@ -22,10 +22,11 @@ class BkForm
         return $schema->components([
             Select::make('kategori')->label('Kategori')
                 ->options(fn ($record) => $record ? collect(config('bkbm.kategori_bk'))->map(fn ($k) => $k['label'])->all() : $kategori)->required()->native(false)->live()
-                ->afterStateUpdated(fn (Get $get, Set $set) => self::saran($get, $set))
-                ->disabled(fn ($record) => $record !== null)->dehydrated(fn ($record) => $record === null),
+                ->afterStateUpdated(fn (Get $get, Set $set, ?Bk $record) => $record ? null : self::saran($get, $set))
+                ->disabled(fn ($record) => $record !== null && ! auth()->user()?->hasRole('super_admin'))
+                ->dehydrated(fn ($record) => $record === null || (bool) auth()->user()?->hasRole('super_admin')),
             DatePicker::make('tanggal')->default(today())->required()->live()
-                ->afterStateUpdated(fn (Get $get, Set $set) => self::saran($get, $set)),
+                ->afterStateUpdated(fn (Get $get, Set $set, ?Bk $record) => $record ? null : self::saran($get, $set)),
             TextInput::make('no_nota')->label('No. Nota')->required()->maxLength(255)->extraInputAttributes(['style' => 'text-transform:uppercase'])
                 ->dehydrateStateUsing(fn ($state) => strtoupper(trim((string) $state)))
                 ->helperText('Terisi otomatis sebagai saran, boleh diubah.')

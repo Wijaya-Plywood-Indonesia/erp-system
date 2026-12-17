@@ -62,34 +62,31 @@ class PenjualanForm
                     ->live()
                     ->afterStateUpdated(function ($state, Set $set, Get $get) {
                         if ($state) {
+                            $syncService = app(CustomerSyncService::class);
+                            $akuntansiCust = $syncService->getCustomerFromAkuntansi($state);
                             $customer = Customer::where('nama', $state)->first();
-                            if ($customer) {
-                                if ($customer->alamat) {
-                                    $set('alamat', $customer->alamat);
-                                }
-                                if ($customer->npwp) {
-                                    $set('pembeli_bkp_npwp', $customer->npwp);
-                                }
+
+                            // Prioritaskan data API (Akuntansi) untuk alamat, fallback ke data lokal
+                            $alamat = !empty($akuntansiCust['alamat'])
+                                ? $akuntansiCust['alamat']
+                                : ($customer?->alamat ?? null);
+
+                            if ($alamat) {
+                                $set('alamat', $alamat);
                             }
 
-                            if (!$customer || empty($customer->alamat) || empty($customer->npwp)) {
-                                // Cari dari akuntansi jika belum ada di lokal atau datanya belum lengkap
-                                $syncService = app(CustomerSyncService::class);
-                                $akuntansiCust = $syncService->getCustomerFromAkuntansi($state);
-                                if ($akuntansiCust) {
-                                    if (empty($customer?->alamat) && !empty($akuntansiCust['alamat'])) {
-                                        $set('alamat', $akuntansiCust['alamat']);
-                                    }
-                                    if (empty($customer?->npwp) && !empty($akuntansiCust['npwp'])) {
-                                        $set('pembeli_bkp_npwp', $akuntansiCust['npwp']);
-                                    }
-                                }
+                            $npwp = !empty($akuntansiCust['npwp'])
+                                ? $akuntansiCust['npwp']
+                                : ($customer?->npwp ?? null);
+
+                            if ($npwp) {
+                                $set('pembeli_bkp_npwp', $npwp);
                             }
 
                             // Trigger simpan langsung ke Akuntansi saat blur/input
                             $alamat = $get('alamat');
                             $npwp = $get('pembeli_bkp_npwp');
-                            app(CustomerSyncService::class)->syncCustomer($state, $alamat, $npwp);
+                            $syncService->syncCustomer($state, $alamat, $npwp);
                         }
                     }),
 
