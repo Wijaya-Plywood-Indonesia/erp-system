@@ -177,11 +177,9 @@
                 <h2 class="text-lg font-bold text-gray-900">Daftar Barang (Item Nota)</h2>
             </div>
             
-            @if(session('success'))
-                <div class="mb-4 bg-green-50 text-green-700 p-3 rounded-md text-sm border border-green-200">
-                    {{ session('success') }}
-                </div>
-            @endif
+            <div id="reset-success-alert" class="mb-4 bg-green-50 text-green-700 p-3 rounded-md text-sm border border-green-200 {{ session('success') ? '' : 'hidden' }}">
+                {{ session('success') }}
+            </div>
 
             <form action="{{ route('penjualan.update-items', $record) }}" method="POST">
                 @csrf
@@ -318,7 +316,7 @@
                 </div>
                 
                 <div class="mt-4 flex justify-end space-x-3">
-                    <button type="button" onclick="if(confirm('Apakah Anda yakin ingin mengembalikan semua data nama & harga ke nilai default?')) { document.getElementById('resetForm').submit(); }" class="bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 font-medium py-2 px-4 rounded-md shadow-sm text-sm transition duration-150 ease-in-out">
+                    <button type="button" onclick="resetItemsDefault(this)" class="bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 font-medium py-2 px-4 rounded-md shadow-sm text-sm transition duration-150 ease-in-out">
                         Reset ke Default
                     </button>
                     <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-md shadow-sm text-sm transition duration-150 ease-in-out">
@@ -902,6 +900,72 @@
                 }
             });
         });
+    </script>
+    <script>
+        async function resetItemsDefault(btn) {
+            if (!confirm('Apakah Anda yakin ingin mengembalikan semua data nama & harga ke nilai default?')) {
+                return;
+            }
+
+            const originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Mereset...';
+
+            try {
+                const response = await fetch('{{ route('penjualan.reset-items', $record) }}', {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Gagal mereset data.');
+                }
+
+                const data = await response.json();
+                const updateForm = document.querySelector('form[action="{{ route('penjualan.update-items', $record) }}"]');
+
+                if (updateForm && Array.isArray(data.items)) {
+                    data.items.forEach(function (item) {
+                        if (!item.id_detail) return;
+                        const row = updateForm.querySelector('tr[data-detail-id="' + item.id_detail + '"]');
+                        if (!row) return;
+
+                        const namaInput = row.querySelector('input[name="items[' + item.id_detail + '][nama_barang]"]');
+                        if (namaInput) namaInput.value = item.nama_barang ?? '';
+
+                        const hargaInput = row.querySelector('.inp-harga');
+                        if (hargaInput) {
+                            hargaInput.value = item.harga_formatted ?? '0';
+                            hargaInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
+
+                        const potonganInput = row.querySelector('.inp-potongan');
+                        if (potonganInput) {
+                            potonganInput.value = item.potongan ?? 0;
+                        }
+
+                        const subtotalInput = row.querySelector('.inp-subtotal');
+                        if (subtotalInput) {
+                            subtotalInput.value = item.subtotal_formatted ?? '0';
+                        }
+                    });
+                }
+
+                const alertEl = document.getElementById('reset-success-alert');
+                if (alertEl) {
+                    alertEl.textContent = data.message || 'Berhasil mereset harga dan nama barang ke default.';
+                    alertEl.classList.remove('hidden');
+                }
+            } catch (err) {
+                alert(err.message || 'Terjadi kesalahan saat mereset data.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = originalText;
+            }
+        }
     </script>
 </body>
 </html>
