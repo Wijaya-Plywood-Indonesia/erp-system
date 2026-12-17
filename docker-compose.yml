@@ -13,25 +13,29 @@ x-app: &app
 services:
   app:
     <<: *app
+    mem_limit: 256m
 
   queue:
     <<: *app
+    mem_limit: 192m
     user: www-data
     command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
 
   scheduler:
     <<: *app
+    mem_limit: 32m
     user: www-data
     command: sh -c "while true; do php artisan schedule:run --no-interaction; sleep 60; done"
 
   nginx:
     image: ${WEB_IMAGE}
     restart: unless-stopped
+    mem_limit: 24m
     environment:
       DOMAIN: ${DOMAIN}
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    ports: ["80:80", "443:443"]
+    ports: ["8084:80", "8444:443"]
     volumes:
       - ./docker/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - /home/wijaya21/certbot/letsencrypt:/etc/letsencrypt:ro
@@ -41,15 +45,16 @@ services:
 
   db:
     image: mariadb:10.11
-    ports: ["127.0.0.1:3307:3306"]
+    ports: ["127.0.0.1:3308:3306"]
     restart: unless-stopped
+    mem_limit: 288m
     environment:
       MARIADB_DATABASE: ${DB_DATABASE}
       MARIADB_USER: ${DB_USERNAME}
       MARIADB_PASSWORD: ${DB_PASSWORD}
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       TZ: Asia/Jakarta
-    command: --innodb-buffer-pool-size=512M --max-connections=100 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    command: --innodb-buffer-pool-size=128M --performance_schema=OFF --max-connections=60 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     volumes: [dbdata:/var/lib/mysql]
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
@@ -60,7 +65,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+    mem_limit: 32m
+    command: redis-server --appendonly yes --maxmemory 24mb --maxmemory-policy allkeys-lru
     volumes: [redisdata:/data]
     networks: [erp]
 
