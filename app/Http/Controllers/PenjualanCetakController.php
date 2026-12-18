@@ -502,6 +502,29 @@ class PenjualanCetakController extends Controller
     }
 
     /**
+     * Auto-save status pakai_ppn saat checkbox PPN diubah
+     */
+    public function togglePpn(Request $request, Penjualan $record)
+    {
+        $pakaiPpn = $request->boolean('pakai_ppn');
+        $ppnPersen = $pakaiPpn ? (float) ($record->ppn_persen ?: 12.0) : 0;
+        $subTotal = (float) ($record->sub_total ?? 0);
+        $ppnNominal = round(($subTotal * $ppnPersen) / 100, 2);
+        $ongkir = (float) ($record->ongkir ?? 0);
+
+        $record->update([
+            'pakai_ppn' => $pakaiPpn,
+            'ppn_nominal' => $ppnNominal,
+            'total' => $subTotal + $ppnNominal + $ongkir,
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'pakai_ppn' => $pakaiPpn,
+        ]);
+    }
+
+    /**
      * Simpan metode pembayaran & Cetak / Otomatis Buat Penjualan di Web Akuntansi
      */
     public function savePayment(Request $request, Penjualan $record)
