@@ -43,11 +43,16 @@ class PenjualanSyncService
             $hitKbk = $item->hit_kbk ?? 'b';
             $hitungDari = ($hitKbk === 'm' && $m3 !== null) ? 'm3' : 'qty';
 
-            // Prioritaskan nama_barang_asli (mengandung tebal & grade asli dari ERP)
-            // agar Akuntansi dapat memetakan ke master barang yang tepat.
-            $namaBarangKirim = !empty(trim($item->nama_barang_asli ?? ''))
-                ? trim($item->nama_barang_asli)
-                : $item->nama_barang;
+            // Prioritaskan nama_barang jika mengandung jenis kayu (mis. Sengon/Meranti) yang tidak ada di nama_barang_asli
+            $namaAsli = trim($item->nama_barang_asli ?? '');
+            $namaLengkap = trim($item->nama_barang ?? '');
+            $hasJenisKayu = fn (string $s): bool => (bool) preg_match('/\b(sengon|meranti|waru|mahoni|jabon)\b/i', $s);
+
+            if ($namaLengkap !== '' && $hasJenisKayu($namaLengkap) && !$hasJenisKayu($namaAsli)) {
+                $namaBarangKirim = $namaLengkap;
+            } else {
+                $namaBarangKirim = $namaAsli !== '' ? $namaAsli : $namaLengkap;
+            }
 
             $itemsPayload[] = [
                 'kategori_barang' => $item->kategori_barang ?? null,

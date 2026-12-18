@@ -810,6 +810,16 @@
 
             if (checkboxPpn) {
                 checkboxPpn.addEventListener('change', function () {
+                    fetch('{{ route('penjualan.toggle-ppn', $record) }}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        },
+                        body: JSON.stringify({ pakai_ppn: this.checked })
+                    }).catch(function () {});
+
                     if (this.checked) {
                         invoiceResmiFields.classList.remove('hidden');
                         btnInvoiceResmi.classList.remove('hidden');
