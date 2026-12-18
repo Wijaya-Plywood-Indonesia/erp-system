@@ -100,7 +100,7 @@ jobs:
               git checkout "tags/$GIT_REF"
             fi
 
-            run() { docker compose exec -T "$APP_SERVICE" "$@"; }
+            run() { docker compose run --rm -T --no-deps --memory=512m "$APP_SERVICE" "$@"; }
 
             # 2. Migrasi
             run php artisan migrate --force
