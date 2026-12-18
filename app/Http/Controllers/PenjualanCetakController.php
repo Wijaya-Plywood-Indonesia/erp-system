@@ -533,7 +533,7 @@ class PenjualanCetakController extends Controller
             'metode_pembayaran' => 'required|string|in:Tunai,Transfer,Cek / Giro',
             'id_rekening_perusahaan' => 'nullable|integer|exists:rekening_perusahaan,id',
             'jenis' => 'required|string|in:kantor,sales',
-            'cetak_action'           => 'required|string|in:nota,nota_kantor,nota_sales,sj,semua,invoice_resmi',
+            'cetak_action'           => 'required|string|in:nota,nota_kantor,nota_sales,sj,semua,invoice_resmi,save',
             'pakai_ppn' => 'nullable|boolean',
             'no_nota' => 'nullable|string|max:255',
             'custom_no_sj' => 'nullable|string|max:255',
@@ -604,7 +604,9 @@ class PenjualanCetakController extends Controller
             }
         }
 
-        if ($validated['cetak_action'] === 'invoice_resmi') {
+        if ($validated['cetak_action'] === 'save') {
+            return back()->with('success', 'Data pembayaran & faktur berhasil disimpan.');
+        } elseif ($validated['cetak_action'] === 'invoice_resmi') {
             return redirect()->route('penjualan.invoice-resmi', $record);
         } elseif ($validated['cetak_action'] === 'nota_kantor') {
             return redirect()->route('penjualan.nota-kantor', $record);
