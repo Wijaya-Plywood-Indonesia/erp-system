@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 
 class MasukGrajiTriplek extends Model
 {
@@ -97,16 +99,33 @@ class MasukGrajiTriplek extends Model
         $barangId = $model->id_barang_setengah_jadi_hp;
 
         if (! $barangId && $model->id_stok_triplek_mth) {
-            $stok = StokTriplekMth::find($model->id_stok_triplek_mth);
+            $stok = StokTriplekMth::with('jenisKayu')->find($model->id_stok_triplek_mth);
+
             if ($stok) {
-                $barangId = BarangSetengahJadiHp::query()
-                    ->whereHas('grade.kategoriBarang', fn ($q) => $q->where('nama_kategori', 'PLYWOOD'))
-                    ->whereHas('ukuran', fn ($q) => $q
-                        ->where('panjang', $stok->panjang)
-                        ->where('lebar', $stok->lebar)
-                        ->where('tebal', $stok->tebal))
-                    ->whereHas('grade', fn ($q) => $q->where('nama_grade', $stok->kw_grade))
-                    ->value('id');
+                $barangId = self::cariBarangSetengahJadiDariStok($stok);
+
+                if (! $barangId) {
+                    Log::warning('autoCreateHasil: barang setengah jadi tidak ditemukan untuk stok MTH', [
+                        'id_stok_triplek_mth' => $stok->id,
+                        'jenis_kayu' => $stok->jenisKayu?->nama_kayu,
+                        'ukuran' => $stok->panjang.'x'.$stok->lebar.'x'.$stok->tebal,
+                        'kw_grade' => $stok->kw_grade,
+                    ]);
+
+                    Notification::make()
+                        ->danger()
+                        ->title('Hasil tidak dibuat otomatis')
+                        ->body(sprintf(
+                            'Barang setengah jadi untuk %s | %s | %sx%sx%s tidak ditemukan. Tambahkan dulu di master barang.',
+                            $stok->jenisKayu?->nama_kayu ?? '-',
+                            $stok->kw_grade ?? '-',
+                            $stok->panjang + 0,
+                            $stok->lebar + 0,
+                            $stok->tebal + 0,
+                        ))
+                        ->persistent()
+                        ->send();
+                }
             }
         }
 
@@ -120,5 +139,31 @@ class MasukGrajiTriplek extends Model
             'no_palet' => $model->no_palet ?? 0,
             'isi' => $model->isi,
         ]);
+    }
+
+    /**
+     * Cari barang setengah jadi (PLYWOOD) yang cocok dengan stok MTH:
+     * ukuran + grade + JENIS KAYU. Jenis kayu wajib dicocokkan, kalau tidak
+     * Meranti bisa terbaca sebagai Sengon (baris pertama dengan ukuran/grade sama).
+     */
+    protected static function cariBarangSetengahJadiDariStok(StokTriplekMth $stok): ?int
+    {
+        $namaKayu = strtolower(trim((string) $stok->jenisKayu?->nama_kayu));
+
+        if ($namaKayu === '') {
+            return null;
+        }
+
+        return BarangSetengahJadiHp::query()
+            ->whereHas('grade.kategoriBarang', fn ($q) => $q->where('nama_kategori', 'PLYWOOD'))
+            ->whereHas('ukuran', fn ($q) => $q
+                ->where('panjang', $stok->panjang)
+                ->where('lebar', $stok->lebar)
+                ->where('tebal', $stok->tebal))
+            ->whereHas('grade', fn ($q) => $q->where('nama_grade', $stok->kw_grade))
+            ->whereHas('jenisBarang', fn ($q) => $q
+                ->whereRaw('LOWER(TRIM(nama_jenis_barang)) = ?', [$namaKayu]))
+            ->orderBy('id')
+            ->value('id');
     }
 }

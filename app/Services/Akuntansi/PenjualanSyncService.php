@@ -45,10 +45,21 @@ class PenjualanSyncService
             $hitKbk = $item->hit_kbk ?? 'b';
             $hitungDari = ($hitKbk === 'm' && $m3 !== null) ? 'm3' : 'qty';
 
-            // Prioritaskan nama_barang jika mengandung jenis kayu (mis. Sengon/Meranti) yang tidak ada di nama_barang_asli
+            // Prioritaskan nama_barang asli dari DB jika item sudah diformat untuk cetak (kehilangan jenis kayu)
             $namaAsli = trim($item->nama_barang_asli ?? '');
             $namaLengkap = trim($item->nama_barang ?? '');
             $hasJenisKayu = fn (string $s): bool => (bool) preg_match('/\b(sengon|meranti|waru|mahoni|jabon)\b/i', $s);
+
+            if ($record instanceof Penjualan && !$hasJenisKayu($namaLengkap) && !$hasJenisKayu($namaAsli)) {
+                $dbDetail = !empty($item->id)
+                    ? \App\Models\DetailPenjualan::find($item->id)
+                    : \App\Models\DetailPenjualan::where('penjualan_id', $record->id)
+                        ->orderBy('id')
+                        ->first();
+                if ($dbDetail && is_string($dbDetail->nama_barang) && trim($dbDetail->nama_barang) !== '') {
+                    $namaLengkap = trim($dbDetail->nama_barang);
+                }
+            }
 
             if ($namaLengkap !== '' && $hasJenisKayu($namaLengkap) && !$hasJenisKayu($namaAsli)) {
                 $namaBarangKirim = $namaLengkap;
