@@ -10,6 +10,7 @@ use App\Models\GudangVeneerJadi;
 use App\Models\DetailHasilRepair;
 use App\Models\HargaPegawai;
 use App\Models\HasilPilihVeneer;
+use App\Models\ReferensiHargaProduksi;
 use App\Models\HppVeneerBasahLog;
 use App\Models\HppVeneerBasahSummary;
 use App\Models\HppVeneerJadiLog;
@@ -513,6 +514,33 @@ class HppVeneerJadiService
         return KomponenHpp::kosong()->tandaiSementara();
     }
 
+    /** @var array<int,float|null> cache harga patokan PPC per jenis kayu */
+    private array $cachePatokan = [];
+
+    /**
+     * KW AF (disebut PPC) tidak dihitung dari komponen: harganya dipatok di master
+     * `referensi_harga_produksi` (nama "Veneer jadi PPC", per jenis kayu), tidak peduli ukuran.
+     * Tanpa referensi untuk jenis kayu itu, kembali ke perhitungan biasa (null).
+     */
+    private function komponenPatokanAf(int $idJenisKayu, string $kw): ?KomponenHpp
+    {
+        if (strtoupper(trim($kw)) !== 'AF') {
+            return null;
+        }
+
+        if (! array_key_exists($idJenisKayu, $this->cachePatokan)) {
+            $h = ReferensiHargaProduksi::where('id_jenis_kayu', $idJenisKayu)
+                ->where('nama', 'like', 'Veneer jadi PPC%')
+                ->orderByDesc('id')
+                ->value('harga');
+            $this->cachePatokan[$idJenisKayu] = $h !== null ? (float) $h : null;
+        }
+
+        $harga = $this->cachePatokan[$idJenisKayu];
+
+        return $harga && $harga > 0 ? new KomponenHpp(['lainnya' => $harga]) : null;
+    }
+
     private function kunciStok($idKayu, $panjang, $lebar, $tebal, $kw): string
     {
         return implode('|', [(int) $idKayu, (float) $panjang, (float) $lebar, (float) $tebal, (string) $kw]);
@@ -703,6 +731,9 @@ class HppVeneerJadiService
         ?Model $referensi = null,
         null|string|\DateTimeInterface $tanggal = null,
     ): StokVeneerJadi {
+        // KW AF (PPC) dipatok: harga tetap per jenis kayu, berapa pun ukurannya
+        $komponen = $this->komponenPatokanAf($idJenisKayu, $kw) ?? $komponen;
+
         return DB::transaction(function () use (
             $idJenisKayu, $panjang, $lebar, $tebal, $kw, $lembar, $komponen, $jalur, $keterangan, $referensi, $tanggal
         ) {
@@ -938,6 +969,11 @@ class HppVeneerJadiService
 
                 if ($masuk) {
                     [$komponen, $jalur] = $this->komponenUntukLog($log, $kompStok);
+
+                    // KW AF (PPC) dipatok: harga tetap per jenis kayu, berapa pun ukurannya
+                    if ($patokan = $this->komponenPatokanAf((int) $log->id_jenis_kayu, (string) $log->kw_grade)) {
+                        $komponen = $patokan;
+                    }
 
                     $nilaiTx    = $m3Tx * $komponen->total();
                     $nilaiAfter = $s['nilai'] + $nilaiTx;
