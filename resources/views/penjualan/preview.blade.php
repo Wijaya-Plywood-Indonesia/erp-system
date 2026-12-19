@@ -152,6 +152,9 @@
                 </div>
 
                 <div class="mt-5 flex flex-wrap items-center justify-end gap-3">
+                    <button type="submit" name="cetak_action" value="save" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-amber-600 hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500 transition">
+                        Simpan
+                    </button>
                     <button type="submit" id="btnInvoiceResmi" name="cetak_action" value="invoice_resmi" class="inline-flex items-center justify-center px-4 py-2 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition {{ ($record->pakai_ppn ?? false) ? '' : 'hidden' }}">
                         Cetak Invoice Resmi
                     </button>
