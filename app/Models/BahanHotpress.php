@@ -12,6 +12,7 @@ class BahanHotpress extends Model
     protected $fillable = [
         'id_mutasi_keluar_palet',
         'id_mutasi_keluar_platform',
+        'id_mutasi_keluar_gudang_satu',
         'id_mutasi_keluar_triplek', 
         'id_produksi_hp',
         'no_palet',
@@ -25,6 +26,7 @@ class BahanHotpress extends Model
         'veneer' => 'id_mutasi_keluar_palet',
         'platform' => 'id_mutasi_keluar_platform',
         'triplek' => 'id_mutasi_keluar_triplek',
+        'gudang_satu' => 'id_mutasi_keluar_gudang_satu',
     ];
 
     protected static function booted(): void
@@ -113,5 +115,10 @@ class BahanHotpress extends Model
     public function mutasiKeluarTriplek()
     {
         return $this->belongsTo(TriplekJadiMutasiKeluarPalet::class, 'id_mutasi_keluar_triplek');
+    }
+
+    public function mutasiKeluarGudangSatu()
+    {
+        return $this->belongsTo(GudangSatuMutasiKeluarPalet::class, 'id_mutasi_keluar_gudang_satu');
     }
 }

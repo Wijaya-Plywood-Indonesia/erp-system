@@ -35,6 +35,7 @@ class BahanHotPressesTable
                 'mutasiKeluarPalet.mutasiKeluar.jenisKayu',
                 'mutasiKeluarPlatform.mutasiKeluar.jenisBarang',
                 'mutasiKeluarTriplek.mutasiKeluar.jenisKayu',
+                'mutasiKeluarGudangSatu.mutasiKeluar.jenisKayu',
             ]))
             ->columns([
                 TextColumn::make('no_palet')
@@ -60,6 +61,10 @@ class BahanHotPressesTable
                             return 'Triplek';
                         }
 
+                        if ($sumber === 'gudang_satu') {
+                            return 'Gudang Satu';
+                        }
+
                         return '-';
                     })
                     ->badge()
@@ -67,6 +72,7 @@ class BahanHotPressesTable
                         'Veneer'   => 'success',
                         'Platform' => 'info',
                         'Triplek'  => 'primary',
+                        'Gudang Satu' => 'warning',
                         default    => 'gray',
                     }),
 
@@ -86,6 +92,10 @@ class BahanHotPressesTable
 
                         if ($sumber === 'triplek') {
                             return $record->mutasiKeluarTriplek?->mutasiKeluar?->jenisKayu?->nama_kayu ?? '-';
+                        }
+
+                        if ($sumber === 'gudang_satu') {
+                            return $record->mutasiKeluarGudangSatu?->mutasiKeluar?->jenisKayu?->nama_kayu ?? '-';
                         }
 
                         return '-';
@@ -109,6 +119,9 @@ class BahanHotPressesTable
                             return $record->mutasiKeluarTriplek?->mutasiKeluar?->kw_grade ?? '-';
                         }
 
+                        if ($sumber === 'gudang_satu') {
+                            return $record->mutasiKeluarGudangSatu?->mutasiKeluar?->kw_grade ?? '-';
+                        }
                         return '-';
                     }),
 
@@ -122,6 +135,7 @@ class BahanHotPressesTable
                             'veneer'   => $record->mutasiKeluarPalet?->mutasiKeluar,
                             'platform' => $record->mutasiKeluarPlatform?->mutasiKeluar,
                             'triplek'  => $record->mutasiKeluarTriplek?->mutasiKeluar,
+                            'gudang_satu' => $record->mutasiKeluarGudangSatu?->mutasiKeluar,
                             default    => null,
                         };
 
