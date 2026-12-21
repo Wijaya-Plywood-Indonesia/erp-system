@@ -47,7 +47,7 @@ class HasilSandingsTable
 
         $serah = $record->serahTerimaHp ?? $record->modalSanding?->serahTerimaHp;
         if ($serah) {
-            if ($serah->id_platform_mth_mutasi_keluar !== null) {
+            if ($serah->id_platform_mth_mutasi_keluar !== null || $serah->id_platform_jadi_mutasi_keluar !== null) {
                 return 'platform';
             }
             if ($serah->id_triplek_mutasi_keluar !== null || $serah->id_triplek_mth_mutasi_keluar !== null) {
@@ -131,6 +131,7 @@ class HasilSandingsTable
 
         return $serah?->triplekMutasiKeluar
             ?? $serah?->platformMthMutasiKeluar
+            ?? $serah?->platformJadiMutasiKeluar
             ?? $serah?->triplekMthMutasiKeluar;
     }
 
@@ -187,12 +188,14 @@ class HasilSandingsTable
                 'barangSetengahJadi.jenisBarang',
                 'serahTerimaHp.triplekMutasiKeluar.jenisKayu',
                 'serahTerimaHp.platformMthMutasiKeluar.jenisKayu',
+                'serahTerimaHp.platformJadiMutasiKeluar.jenisBarang',
                 'serahTerimaHp.triplekMthMutasiKeluar.jenisKayu',
                 'modalSandings.barangSetengahJadi.grade.kategoriBarang',
                 'modalSandings.barangSetengahJadi.ukuran',
                 'modalSandings.barangSetengahJadi.jenisBarang',
                 'modalSandings.serahTerimaHp.triplekMutasiKeluar.jenisKayu',
                 'modalSandings.serahTerimaHp.platformMthMutasiKeluar.jenisKayu',
+                'modalSandings.serahTerimaHp.platformJadiMutasiKeluar.jenisBarang',
                 'modalSandings.serahTerimaHp.triplekMthMutasiKeluar.jenisKayu',
             ]))
             ->columns([
@@ -237,6 +240,19 @@ class HasilSandingsTable
                                 }
 
                                 return 'Platform Mentah — -';
+                            }
+
+                            if ($serah->id_platform_jadi_mutasi_keluar !== null) {
+                                $m = $serah->platformJadiMutasiKeluar;
+                                if ($m) {
+                                    $ukuran = ($m->panjang + 0).' x '.($m->lebar + 0).' x '.($m->tebal + 0);
+
+                                    return "Platform — {$ukuran} - "
+                                        .($m->jenisBarang?->nama_jenis_barang ?? '-').' - '
+                                        .($m->kw_grade ?? '-');
+                                }
+
+                                return 'Platform Jadi — -';
                             }
 
                             if ($serah->id_triplek_mth_mutasi_keluar !== null) {

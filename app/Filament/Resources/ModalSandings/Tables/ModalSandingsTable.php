@@ -31,6 +31,7 @@ class ModalSandingsTable
                 'hasilSanding',
                 'serahTerimaHp.triplekMutasiKeluar.jenisKayu',
                 'serahTerimaHp.platformMthMutasiKeluar.jenisKayu',
+                'serahTerimaHp.platformJadiMutasiKeluar.jenisBarang',
                 'serahTerimaHp.triplekMthMutasiKeluar.jenisKayu',
             ]))
             ->columns([
@@ -75,6 +76,19 @@ class ModalSandingsTable
                             // (tidak menyimpan field kategori sendiri), jadi di-hardcode.
                             return "Platform — {$ukuran} - "
                                 .($m->jenisKayu?->nama_kayu ?? '-').' - '
+                                .($m->kw_grade ?? '-');
+                        }
+
+                        // Barang dari Gudang Platform Jadi
+                        if ($serah?->id_platform_jadi_mutasi_keluar !== null) {
+                            $m = $serah->platformJadiMutasiKeluar;
+                            if (! $m) {
+                                return 'Platform Jadi — -';
+                            }
+                            $ukuran = ($m->panjang + 0).' x '.($m->lebar + 0).' x '.($m->tebal + 0);
+
+                            return "Platform — {$ukuran} - "
+                                .($m->jenisBarang?->nama_jenis_barang ?? '-').' - '
                                 .($m->kw_grade ?? '-');
                         }
 

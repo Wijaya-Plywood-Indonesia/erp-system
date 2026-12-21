@@ -33,10 +33,12 @@ class MutasiMasukRelationManager extends RelationManager
 
     protected function getTableQuery(): Builder
     {
+        $ownerId = $this->getOwnerRecord()->getKey();
+
         return SerahTerimaMasukHp::query()
-            ->where(function (Builder $q) {
+            ->where(function (Builder $q) use ($ownerId) {
                 $q->whereNull('diterima_by')
-                    ->orWhereDate('diterima_at', today());
+                    ->orWhere('id_produksi_hp', $ownerId);
             })
             ->orderByRaw('CASE WHEN diterima_by IS NULL THEN 0 ELSE 1 END ASC')
             ->orderByDesc('tanggal_keluar');
