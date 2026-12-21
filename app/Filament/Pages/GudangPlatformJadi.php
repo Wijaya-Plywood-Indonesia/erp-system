@@ -40,10 +40,13 @@ class GudangPlatformJadi extends Page
 
     public const TUJUAN_MTH = 'Gudang Platform Mentah';
 
+    public const TUJUAN_SANDING = 'Produksi Sanding';
+
     public const TUJUAN_OPTIONS = [
         self::TUJUAN_HOTPRESS,
         self::TUJUAN_JUAL,
         self::TUJUAN_MTH,
+        self::TUJUAN_SANDING,
     ];
 
     // Tab aktif: 'masuk' (Serah Terima) / 'keluar'
@@ -105,7 +108,7 @@ class GudangPlatformJadi extends Page
     protected function pendingLembarMth(StokPlatformJadi $stok, ?int $kecualiMutasiId = null): int
     {
         $idMutasiPending = SerahTerimaHp::query()
-            ->where('tujuan', TransferPlatformJadiKeMthService::TUJUAN)
+            ->whereIn('tujuan', [TransferPlatformJadiKeMthService::TUJUAN, 'sanding'])
             ->whereNotNull('id_platform_jadi_mutasi_keluar')
             ->where('diterima_oleh', '-')
             ->whereNull('ditolak_oleh')
@@ -142,7 +145,7 @@ class GudangPlatformJadi extends Page
         }
 
         $sudahDiterimaMth = SerahTerimaHp::where('id_platform_jadi_mutasi_keluar', $mutasi->id)
-            ->where('tujuan', TransferPlatformJadiKeMthService::TUJUAN)
+            ->whereIn('tujuan', [TransferPlatformJadiKeMthService::TUJUAN, 'sanding'])
             ->where('diterima_oleh', '!=', '-')
             ->exists();
 
@@ -755,7 +758,7 @@ class GudangPlatformJadi extends Page
         if (! in_array($this->tujuanKeluar, self::TUJUAN_OPTIONS, true)) {
             Notification::make()->danger()
                 ->title('Input Gagal')
-                ->body('Tujuan keluar tidak valid. Pilih Hotpress, Jual, atau Gudang Platform Mentah.')
+                ->body('Tujuan keluar tidak valid. Pilih Hotpress, Jual, Gudang Platform Mentah, atau Produksi Sanding.')
                 ->send();
 
             return;
@@ -802,6 +805,14 @@ class GudangPlatformJadi extends Page
                         'diserahkan_oleh' => $user?->name ?? 'System',
                         'diterima_oleh' => '-',
                         'status' => 'Serah ke Gudang Platform Mentah',
+                    ]);
+                } elseif ($this->tujuanKeluar === self::TUJUAN_SANDING) {
+                    SerahTerimaHp::create([
+                        'id_platform_jadi_mutasi_keluar' => $mutasi->id,
+                        'tujuan' => 'sanding',
+                        'diserahkan_oleh' => $user?->name ?? 'System',
+                        'diterima_oleh' => '-',
+                        'status' => 'Serah ke Produksi Sanding',
                     ]);
                 }
             });

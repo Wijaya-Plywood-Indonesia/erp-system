@@ -76,6 +76,11 @@ class SerahTerimaHpRelationManager extends RelationManager
         return $record->id_platform_mth_mutasi_keluar !== null;
     }
 
+    protected function isDariPlatformJadi($record): bool
+    {
+        return $record->id_platform_jadi_mutasi_keluar !== null;
+    }
+
     /**
      * Apakah record ini berasal dari Gudang Triplek Mentah?
      */
@@ -98,7 +103,7 @@ class SerahTerimaHpRelationManager extends RelationManager
             return 'Plywood';
         }
 
-        if ($this->isDariPlatformMth($record)) {
+        if ($this->isDariPlatformMth($record) || $this->isDariPlatformJadi($record)) {
             return 'Platform';
         }
 
@@ -146,6 +151,24 @@ class SerahTerimaHpRelationManager extends RelationManager
                 'isi' => $m?->stok_lembar ?? '-',
                 'dari_mesin' => '-',
                 'asal' => 'Gudang Platform Mentah',
+            ];
+        }
+
+        // ── Asal: Gudang Platform Jadi ──
+        if ($this->isDariPlatformJadi($record)) {
+            $m = $record->platformJadiMutasiKeluar;
+
+            return [
+                'no_palet' => $m ? ($m->jumlah_palet.' palet') : '-',
+                'kategori' => 'Platform',
+                'jenis_barang' => $m?->jenisBarang?->nama_jenis_barang ?? '-',
+                'grade' => $m?->kw_grade ?? '-',
+                'ukuran' => $m
+                    ? ($m->panjang + 0).'×'.($m->lebar + 0).'×'.($m->tebal + 0)
+                    : '-',
+                'isi' => $m?->stok_lembar ?? '-',
+                'dari_mesin' => '-',
+                'asal' => 'Gudang Platform Jadi',
             ];
         }
 
@@ -288,6 +311,7 @@ class SerahTerimaHpRelationManager extends RelationManager
                                 ->where('diterima_oleh', '-')
                                 ->where(fn ($inner) => $inner
                                     ->whereNotNull('id_platform_mth_mutasi_keluar')
+                                    ->orWhereNotNull('id_platform_jadi_mutasi_keluar')
                                     ->orWhereNotNull('id_triplek_mth_mutasi_keluar')
                                     ->orWhereNotNull('id_triplek_mutasi_keluar')
                                     ->orWhereNotNull('id_hasil_graji_triplek')
@@ -380,6 +404,10 @@ class SerahTerimaHpRelationManager extends RelationManager
                             return $record->platformMthMutasiKeluar?->jenisKayu?->nama_kayu ?? '-';
                         }
 
+                        if ($this->isDariPlatformJadi($record)) {
+                            return $record->platformJadiMutasiKeluar?->jenisBarang?->nama_jenis_barang ?? '-';
+                        }
+
                         if ($this->isDariTriplekMth($record)) {
                             return $record->triplekMthMutasiKeluar?->jenisKayu?->nama_kayu ?? '-';
                         }
@@ -396,6 +424,10 @@ class SerahTerimaHpRelationManager extends RelationManager
 
                         if ($this->isDariPlatformMth($record)) {
                             return $record->platformMthMutasiKeluar?->kw_grade ?? '-';
+                        }
+
+                        if ($this->isDariPlatformJadi($record)) {
+                            return $record->platformJadiMutasiKeluar?->kw_grade ?? '-';
                         }
 
                         if ($this->isDariTriplekMth($record)) {
@@ -418,6 +450,14 @@ class SerahTerimaHpRelationManager extends RelationManager
 
                         if ($this->isDariPlatformMth($record)) {
                             $m = $record->platformMthMutasiKeluar;
+
+                            return $m
+                                ? ($m->panjang + 0).'×'.($m->lebar + 0).'×'.($m->tebal + 0)
+                                : '-';
+                        }
+
+                        if ($this->isDariPlatformJadi($record)) {
+                            $m = $record->platformJadiMutasiKeluar;
 
                             return $m
                                 ? ($m->panjang + 0).'×'.($m->lebar + 0).'×'.($m->tebal + 0)
@@ -595,7 +635,9 @@ class SerahTerimaHpRelationManager extends RelationManager
                                                     ? 'Terima dari Gudang Triplek Mentah'
                                                     : ($fresh->id_platform_mth_mutasi_keluar
                                                         ? 'Terima dari Gudang Platform Mentah'
-                                                        : 'Terima dari Graji'))),
+                                                        : ($fresh->id_platform_jadi_mutasi_keluar
+                                                            ? 'Terima dari Gudang Platform Jadi'
+                                                            : 'Terima dari Graji')))),
                                     ]);
 
                                     // Stok platform dari hotpress TIDAK lagi bertambah di sini —
@@ -616,6 +658,10 @@ class SerahTerimaHpRelationManager extends RelationManager
                                     // Dari GUDANG PLATFORM MENTAH: potong stok saat Sanding menerima.
                                     elseif ($fresh->id_platform_mth_mutasi_keluar) {
                                         $this->prosesKeluarPlatformMth($fresh, $stokPlatformService);
+                                    }
+                                    // Dari GUDANG PLATFORM JADI: potong stok saat Sanding menerima.
+                                    elseif ($fresh->id_platform_jadi_mutasi_keluar) {
+                                        $this->prosesKeluarPlatformJadi($fresh);
                                     }
                                     // Serah manual dari Graji → Sanding: tetap tanpa efek stok.
                                 }
@@ -734,6 +780,36 @@ class SerahTerimaHpRelationManager extends RelationManager
             keterangan: "Diterima oleh Sanding (Dari Mutasi Keluar Gudang), dikeluarkan oleh ".($mutasi->operator?->name ?? '-'),
             referensi: $mutasi
         );
+    }
+
+    /**
+     * Barang berasal dari Gudang Platform Jadi (mutasi keluar manual menuju
+     * Sanding). Potong stok Platform Jadi sesuai kuantitas yang tercatat
+     * di mutasi keluar tersebut.
+     */
+    protected function prosesKeluarPlatformJadi(SerahTerimaHp $serahTerima): void
+    {
+        $mutasi = $serahTerima->platformJadiMutasiKeluar;
+        if (! $mutasi) {
+            return;
+        }
+
+        app(\App\Services\StokPlatformJadiService::class)->kurang(
+            idJenisBarang: $mutasi->id_jenis_barang,
+            panjang: $mutasi->panjang,
+            lebar: $mutasi->lebar,
+            tebal: $mutasi->tebal,
+            kwGrade: $mutasi->kw_grade,
+            lembar: $mutasi->stok_lembar,
+            kubikasi: $mutasi->stok_kubikasi,
+            keterangan: "Diterima oleh Sanding (Dari Mutasi Keluar Gudang Platform Jadi), dikeluarkan oleh ".($mutasi->operator?->name ?? '-'),
+            referensi: $mutasi
+        );
+
+        $mutasi->update([
+            'diterima_by' => Auth::id(),
+            'diterima_at' => now(),
+        ]);
     }
 
     /**
