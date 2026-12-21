@@ -386,7 +386,7 @@ class PenjualanCetakController extends Controller
     /**
      * Reset harga ke kosong / default
      */
-    public function resetItems(Penjualan $record)
+    public function resetItems(Request $request, Penjualan $record)
     {
         $details = DetailPenjualan::with('jenisKayu')
             ->where('penjualan_id', $record->id)
@@ -480,7 +480,48 @@ class PenjualanCetakController extends Controller
             'total' => $totalAkhir,
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Berhasil mereset harga dan nama barang ke default.',
+                'items' => collect($items)->map(fn ($item) => [
+                    'id_detail' => $item->id_detail ?? null,
+                    'nama_barang' => $item->nama_barang,
+                    'harga' => $item->harga ?? 0,
+                    'potongan' => $item->potongan ?? 0,
+                    'subtotal' => $item->subtotal ?? 0,
+                    'harga_formatted' => self::formatRupiah($item->harga ?? 0),
+                    'subtotal_formatted' => self::formatRupiah($item->subtotal ?? 0),
+                ])->values(),
+                'grand_total' => $grandTotal,
+                'ppn_nominal' => $ppnNominal,
+                'total_akhir' => $totalAkhir,
+            ]);
+        }
+
         return redirect()->back()->with('success', 'Berhasil mereset harga dan nama barang ke default.');
+    }
+
+    /**
+     * Auto-save status pakai_ppn saat checkbox PPN diubah
+     */
+    public function togglePpn(Request $request, Penjualan $record)
+    {
+        $pakaiPpn = $request->boolean('pakai_ppn');
+        $ppnPersen = $pakaiPpn ? (float) ($record->ppn_persen ?: 12.0) : 0;
+        $subTotal = (float) ($record->sub_total ?? 0);
+        $ppnNominal = round(($subTotal * $ppnPersen) / 100, 2);
+        $ongkir = (float) ($record->ongkir ?? 0);
+
+        $record->update([
+            'pakai_ppn' => $pakaiPpn,
+            'ppn_nominal' => $ppnNominal,
+            'total' => $subTotal + $ppnNominal + $ongkir,
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'pakai_ppn' => $pakaiPpn,
+        ]);
     }
 
     /**
@@ -492,7 +533,7 @@ class PenjualanCetakController extends Controller
             'metode_pembayaran' => 'required|string|in:Tunai,Transfer,Cek / Giro',
             'id_rekening_perusahaan' => 'nullable|integer|exists:rekening_perusahaan,id',
             'jenis' => 'required|string|in:kantor,sales',
-            'cetak_action'           => 'required|string|in:nota,nota_kantor,nota_sales,sj,semua,invoice_resmi',
+            'cetak_action'           => 'required|string|in:nota,nota_kantor,nota_sales,sj,semua,invoice_resmi,save',
             'pakai_ppn' => 'nullable|boolean',
             'no_nota' => 'nullable|string|max:255',
             'custom_no_sj' => 'nullable|string|max:255',
@@ -563,7 +604,9 @@ class PenjualanCetakController extends Controller
             }
         }
 
-        if ($validated['cetak_action'] === 'invoice_resmi') {
+        if ($validated['cetak_action'] === 'save') {
+            return back()->with('success', 'Data pembayaran & faktur berhasil disimpan.');
+        } elseif ($validated['cetak_action'] === 'invoice_resmi') {
             return redirect()->route('penjualan.invoice-resmi', $record);
         } elseif ($validated['cetak_action'] === 'nota_kantor') {
             return redirect()->route('penjualan.nota-kantor', $record);

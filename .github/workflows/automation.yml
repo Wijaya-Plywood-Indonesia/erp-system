@@ -86,6 +86,7 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
+          command_timeout: 20m
           envs: APP_DIR,GIT_REF,APP_SERVICE,RUN_SHIELD,SHIELD_PANEL
           script: |
             set -euxo pipefail
@@ -100,7 +101,7 @@ jobs:
               git checkout "tags/$GIT_REF"
             fi
 
-            run() { docker compose exec -T "$APP_SERVICE" "$@"; }
+            run() { docker compose run --rm -T --no-deps "$APP_SERVICE" "$@"; }
 
             # 2. Migrasi
             run php artisan migrate --force
@@ -118,6 +119,9 @@ jobs:
 
             # 5. Cache ulang
             run php artisan optimize
+
+            # 6. Restart app container agar opcache & cache terbaru dimuat
+            docker compose restart "$APP_SERVICE"
 
             echo "Deploy $APP_DIR ($GIT_REF) selesai"
 

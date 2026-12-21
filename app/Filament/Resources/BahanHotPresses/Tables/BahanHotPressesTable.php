@@ -144,6 +144,13 @@ class BahanHotPressesTable
                     ->wrap()
                     ->limit(50)
                     ->placeholder('-'),
+
+                TextColumn::make('created_at')
+                    ->label('Dibuat Pada')
+                    ->dateTime('d/m/Y H:i')
+                    ->timezone('Asia/Jakarta')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 //

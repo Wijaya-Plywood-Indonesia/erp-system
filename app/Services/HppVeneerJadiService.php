@@ -9,6 +9,8 @@ use App\Models\DetailHasilPaletRotary;
 use App\Models\GudangVeneerJadi;
 use App\Models\DetailHasilRepair;
 use App\Models\HargaPegawai;
+use App\Models\HasilPilihVeneer;
+use App\Models\ReferensiHargaProduksi;
 use App\Models\HppVeneerBasahLog;
 use App\Models\HppVeneerBasahSummary;
 use App\Models\HppVeneerJadiLog;
@@ -293,6 +295,9 @@ class HppVeneerJadiService
     /** @var array<int,KomponenHpp> serah terima id → rincian stok jadi saat veneer itu KELUAR (diisi saat hitung ulang riwayat) */
     private array $komposisiKeluar = [];
 
+    /** @var array<string,KomponenHpp>|null rata-rata terakhir per produk selama hitung ulang; null di luar hitung ulang */
+    private ?array $stokUlang = null;
+
     /** @var array<string,array{pegawai: float, mesin: float, final: bool}> cache ongkos per produksi */
     private array $cacheOngkos = [];
 
@@ -444,11 +449,7 @@ class HppVeneerJadiService
             }
 
             $st = $m->serahTerimaVeneerKering;
-            if (! $st) {
-                $this->catatan[] = "Modal repair #{$m->id} tanpa serah terima: HPP input Rp 0.";
-            }
-
-            $bagian[] = [$m3, $st ? $this->komponenInput($st) : KomponenHpp::kosong()];
+            $bagian[] = [$m3, $st ? $this->komponenInput($st) : $this->komponenModalTanpaSerah($m)];
             $m3In    += $m3;
         }
 
@@ -476,6 +477,73 @@ class HppVeneerJadiService
             ->tambah('pekerja_proses', $perM3($this->ongkosPekerjaRepair($produksi)))
             ->tambah('bahan_proses', $perM3($this->ongkosBahanRepair($produksi)))
             ->tandaiSementara($input->sementara || ! $selesai);
+    }
+
+    /**
+     * Modal tanpa serah terima. Bila sumbernya veneer jadi, pakai HPP Average stok veneer jadi
+     * (jenis kayu, ukuran, KW yang sama). Saat hitung ulang, pakai rata-rata hasil putar ulang,
+     * bukan angka lama di tabel stok.
+     */
+    private function komponenModalTanpaSerah($modal): KomponenHpp
+    {
+        $u = $modal->ukuran;
+
+        // AF = sisa potongan: biaya bahannya sudah ditanggung hasil utama, jadi hanya kena ongkos repair.
+        // Mengambil rata-rata stok AF sendiri membuat ongkos menumpuk berulang di tiap putaran.
+        if (strtoupper((string) $modal->kw) === 'AF') {
+            return KomponenHpp::kosong();
+        }
+
+        if ($modal->sumber === 'veneer_jadi' && $u) {
+            if ($this->stokUlang !== null) {
+                $kunci = $this->kunciStok($modal->id_jenis_kayu, $u->panjang, $u->lebar, $u->tebal, $modal->kw);
+                $k     = $this->stokUlang[$kunci] ?? KomponenHpp::kosong();
+            } else {
+                $k = $this->komposisiJadi(StokVeneerJadi::where('id_jenis_kayu', $modal->id_jenis_kayu)
+                    ->where('panjang', $u->panjang)->where('lebar', $u->lebar)->where('tebal', $u->tebal)
+                    ->where('kw_grade', (string) $modal->kw)->first());
+            }
+
+            if ($k->total() > 0) {
+                return $k;
+            }
+        }
+
+        $this->catatan[] = "Modal repair #{$modal->id} tanpa serah terima dan HPP sumbernya tidak ditemukan: Rp 0, ditandai sementara.";
+
+        return KomponenHpp::kosong()->tandaiSementara();
+    }
+
+    /** @var array<int,float|null> cache harga patokan PPC per jenis kayu */
+    private array $cachePatokan = [];
+
+    /**
+     * KW AF (disebut PPC) tidak dihitung dari komponen: harganya dipatok di master
+     * `referensi_harga_produksi` (nama "Veneer jadi PPC", per jenis kayu), tidak peduli ukuran.
+     * Tanpa referensi untuk jenis kayu itu, kembali ke perhitungan biasa (null).
+     */
+    private function komponenPatokanAf(int $idJenisKayu, string $kw): ?KomponenHpp
+    {
+        if (strtoupper(trim($kw)) !== 'AF') {
+            return null;
+        }
+
+        if (! array_key_exists($idJenisKayu, $this->cachePatokan)) {
+            $h = ReferensiHargaProduksi::where('id_jenis_kayu', $idJenisKayu)
+                ->where('nama', 'like', 'Veneer jadi PPC%')
+                ->orderByDesc('id')
+                ->value('harga');
+            $this->cachePatokan[$idJenisKayu] = $h !== null ? (float) $h : null;
+        }
+
+        $harga = $this->cachePatokan[$idJenisKayu];
+
+        return $harga && $harga > 0 ? new KomponenHpp(['lainnya' => $harga]) : null;
+    }
+
+    private function kunciStok($idKayu, $panjang, $lebar, $tebal, $kw): string
+    {
+        return implode('|', [(int) $idKayu, (float) $panjang, (float) $lebar, (float) $tebal, (string) $kw]);
     }
 
     /**
@@ -658,11 +726,14 @@ class HppVeneerJadiService
         string $kw,
         float $lembar,
         KomponenHpp $komponen,
-        string $jalur,
+        ?string $jalur,
         string $keterangan,
         ?Model $referensi = null,
         null|string|\DateTimeInterface $tanggal = null,
     ): StokVeneerJadi {
+        // KW AF (PPC) dipatok: harga tetap per jenis kayu, berapa pun ukurannya
+        $komponen = $this->komponenPatokanAf($idJenisKayu, $kw) ?? $komponen;
+
         return DB::transaction(function () use (
             $idJenisKayu, $panjang, $lebar, $tebal, $kw, $lembar, $komponen, $jalur, $keterangan, $referensi, $tanggal
         ) {
@@ -868,6 +939,7 @@ class HppVeneerJadiService
     public function hitungUlangSemua(?int $idJenisKayu = null): array
     {
         $this->komposisiKeluar = [];
+        $this->stokUlang       = [];
         $state  = [];
         $jumlah = 0;
         $berHpp = 0;
@@ -877,7 +949,7 @@ class HppVeneerJadiService
         $query->orderBy('id')->chunkById(500, function ($logs) use (&$state, &$jumlah, &$berHpp) {
             foreach ($logs as $log) {
                 $jumlah++;
-                $kunci = implode('|', [(int) $log->id_jenis_kayu, (float) $log->panjang, (float) $log->lebar, (float) $log->tebal, (string) $log->kw_grade]);
+                $kunci = $this->kunciStok($log->id_jenis_kayu, $log->panjang, $log->lebar, $log->tebal, $log->kw_grade);
                 $s = $state[$kunci] ?? ['nilai' => 0.0, 'komp' => KomponenHpp::kosong(), 'm3' => 0.0, 'log' => 0, 'masuk' => 0, 'kw' => $log];
                 $s['log']++;
 
@@ -897,6 +969,11 @@ class HppVeneerJadiService
 
                 if ($masuk) {
                     [$komponen, $jalur] = $this->komponenUntukLog($log, $kompStok);
+
+                    // KW AF (PPC) dipatok: harga tetap per jenis kayu, berapa pun ukurannya
+                    if ($patokan = $this->komponenPatokanAf((int) $log->id_jenis_kayu, (string) $log->kw_grade)) {
+                        $komponen = $patokan;
+                    }
 
                     $nilaiTx    = $m3Tx * $komponen->total();
                     $nilaiAfter = $s['nilai'] + $nilaiTx;
@@ -947,6 +1024,12 @@ class HppVeneerJadiService
                     $s['komp']  = $kompStok;
                 }
 
+                // rata-rata terakhir yang berharga; tetap disimpan walau stoknya sempat habis
+                $rata = $m3After > 0.000001 ? $s['komp']->rekonsiliasi($s['nilai'] / $m3After) : $s['komp'];
+                if ($rata->total() > 0) {
+                    $this->stokUlang[$kunci] = $rata;
+                }
+
                 $s['m3']     = $m3After;
                 $s['kw']     = $log;
                 $state[$kunci] = $s;
@@ -954,6 +1037,7 @@ class HppVeneerJadiService
         });
 
         $this->tanggalAcuan = null;
+        $this->stokUlang    = null;
 
         // simpan keadaan akhir ke stok_veneer_jadi
         $nilaiTotal = 0.0;
@@ -1023,7 +1107,24 @@ class HppVeneerJadiService
             }
         }
 
-        // opname, nota, pilih veneer, pengembalian hotpress: HPP Average stok saat itu
+        // hasil pilih veneer: HPP mengikuti stok ASAL, bukan stok KW tujuan (bisa masih kosong)
+        if (str_ends_with($tipe, 'HasilPilihVeneer') && $log->referensi_id) {
+            $modal = HasilPilihVeneer::find($log->referensi_id)?->modalPilihVeneer()->first();
+            $asal  = $modal?->id_stok_veneer_jadi ? StokVeneerJadi::find($modal->id_stok_veneer_jadi) : null;
+            $k     = KomponenHpp::kosong();
+
+            if ($asal) {
+                $k = $this->stokUlang[$this->kunciStok($asal->id_jenis_kayu, $asal->panjang, $asal->lebar, $asal->tebal, $asal->kw_grade)] ?? $k;
+            } elseif ($modal && ! $modal->id_stok_veneer_jadi) {
+                $k = $this->komposisiKeringAverage((int) $modal->id_ukuran, (int) $modal->id_jenis_kayu, (string) $modal->kw);
+            }
+
+            if ($k->total() > 0) {
+                return [$k, null];
+            }
+        }
+
+        // opname, nota, pengembalian hotpress (dan pilih veneer tanpa sumber): HPP Average stok saat itu
         return [$kompStok->tandaiSementara(false), null];
     }
 }

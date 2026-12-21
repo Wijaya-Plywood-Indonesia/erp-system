@@ -99,6 +99,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('penjualan.reset-items');
     Route::post('/penjualan/{record}/save-payment', [PenjualanCetakController::class, 'savePayment'])
         ->name('penjualan.save-payment');
+    Route::post('/penjualan/{record}/toggle-ppn', [PenjualanCetakController::class, 'togglePpn'])
+        ->name('penjualan.toggle-ppn');
     Route::get('/penjualan/{record}/nota-kantor', [PenjualanCetakController::class, 'printNotaKantor'])
         ->name('penjualan.nota-kantor');
     Route::get('/penjualan/{record}/nota-sales', [PenjualanCetakController::class, 'printNotaSales'])
