@@ -164,7 +164,7 @@ class LaporanProduksiHotPress extends Page implements HasForms
                         $l = $u->lebar ?? 0;
                         $tebal = $u->tebal ?? 0;
                         $banyak = $t->isi;
-                        $kubikasi = ($p * $l * $tebal * $banyak) / 1000000000;
+                        $kubikasi = ($p * $l * $tebal * $banyak) / 10000000;
 
                         $hasil[] = [
                             'no_palet' => $t->no_palet,
@@ -186,7 +186,7 @@ class LaporanProduksiHotPress extends Page implements HasForms
                         $l = $u->lebar ?? 0;
                         $tebal = $u->tebal ?? 0;
                         $banyak = $t->isi;
-                        $kubikasi = ($p * $l * $tebal * $banyak) / 1000000000;
+                        $kubikasi = ($p * $l * $tebal * $banyak) / 10000000;
 
                         $hasil[] = [
                             'no_palet' => $t->no_palet,
@@ -202,7 +202,6 @@ class LaporanProduksiHotPress extends Page implements HasForms
                         ];
                     }
                 }
-            }
 
             $materialUsage = [];
             foreach ($bahanPenolongList as $bp) {
@@ -243,6 +242,7 @@ class LaporanProduksiHotPress extends Page implements HasForms
                 'penyusutan' => 1905000,
                 'bulanan' => 220000,
             ];
+            }
         } catch (\Exception $e) {
             Log::error('Error loading hot press data: '.$e->getMessage());
         }
