@@ -5,6 +5,7 @@ namespace App\Filament\Resources\NotaKayus\RelationManagers;
 use App\Models\ComparisonRow;
 use App\Models\JenisKayu;
 use App\Models\Lahan;
+use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -15,9 +16,13 @@ class KayuMasukRelationManager extends RelationManager
 {
     protected static string $relationship = 'kayuMasuk';
 
+    /** false = hanya baris selisih. true = semua baris (cocok di bawah). */
+    public bool $tampilkanCocok = false;
+
     /** Cache lookup per request, supaya tidak ada query per baris (N+1). */
     protected ?array $jenisKayuMap = null;
     protected ?array $lahanMap = null;
+    protected ?int $jumlahCocok = null;
 
     public static function getTitle($ownerRecord, string $pageClass): string
     {
@@ -34,10 +39,29 @@ class KayuMasukRelationManager extends RelationManager
         return $this->lahanMap ??= Lahan::pluck('kode_lahan', (new Lahan)->getKeyName())->all();
     }
 
+    protected function gradeLabel($grade): string
+    {
+        return match ((int) $grade) {
+            1 => 'A',
+            2 => 'B',
+            default => '-',
+        };
+    }
+
+    protected function sudahCocok($record): bool
+    {
+        return (float) $record->selisih === 0.0;
+    }
+
+    protected function jumlahCocok(): int
+    {
+        return $this->jumlahCocok ??= $this->perbandinganQuery()->where('selisih', '=', 0)->count();
+    }
+
     /**
-     * Pengganti view kayu_compare_temp.
-     * Filter id_kayu_masuk diterapkan langsung di tabel dasar, jadi agregat
-     * hanya dihitung untuk satu kayu masuk (bukan seluruh data).
+     * Semua baris perbandingan (pengganti view kayu_compare_temp).
+     * Filter id_kayu_masuk diterapkan di tabel dasar, jadi agregat hanya
+     * dihitung untuk satu kayu masuk.
      */
     protected function perbandinganQuery(): Builder
     {
@@ -68,64 +92,119 @@ class KayuMasukRelationManager extends RelationManager
         return ComparisonRow::query()->fromSub($merged, 'kayu_compare_temp');
     }
 
+    protected function tabelQuery(): Builder
+    {
+        $query = $this->perbandinganQuery();
+
+        return $this->tampilkanCocok
+            ? $query
+            : $query->where('selisih', '!=', 0);
+    }
+
     // Dipertahankan agar jalan di versi Filament mana pun yang memakai hook ini.
     public function getTableQuery(): Builder
     {
-        return $this->perbandinganQuery();
+        return $this->tabelQuery();
     }
 
     public function table(Table $table): Table
     {
-        return $table
-            ->query(fn() => $this->perbandinganQuery())
-            ->paginated(false) // baris per kayu masuk hanya puluhan
-            ->columns([
-                TextColumn::make('no')
-                    ->label('No')
-                    ->rowIndex(),
+        // Baris cocok dibuat abu-abu supaya baris selisih yang menonjol.
+        $abuJikaCocok = fn($record) => $this->sudahCocok($record) ? 'gray' : null;
 
+        return $table
+            ->query(fn() => $this->tabelQuery())
+            ->heading('Perbandingan Detail & Turusan')
+            ->paginated(false)
+
+            // Baris selisih di atas (terbesar dulu), baris cocok di bawah.
+            ->defaultSort(fn(Builder $query): Builder => $query
+                ->orderByRaw('selisih = 0')
+                ->orderByRaw('ABS(selisih) DESC')
+                ->orderBy('id'))
+
+            // Tombol kecil di baris judul tabel, tanpa panel filter yang makan tempat.
+            ->headerActions([
+                Action::make('toggleCocok')
+                    ->label(fn() => $this->tampilkanCocok
+                        ? 'Sembunyikan baris cocok'
+                        : 'Tampilkan ' . $this->jumlahCocok() . ' baris cocok')
+                    ->icon(fn() => $this->tampilkanCocok ? 'heroicon-m-eye-slash' : 'heroicon-m-eye')
+                    ->color('gray')
+                    ->size('sm')
+                    ->visible(fn() => $this->jumlahCocok() > 0)
+                    ->action(fn() => $this->tampilkanCocok = !$this->tampilkanCocok),
+            ])
+
+            ->emptyStateHeading('Semua baris cocok')
+            ->emptyStateDescription('Turusan 1 sama dengan Turusan 2. Klik tombol "Tampilkan ... baris cocok" di atas untuk melihat rinciannya.')
+            ->emptyStateIcon('heroicon-o-check-circle')
+
+            // Tint merah hanya untuk baris yang berselisih
+            ->recordClasses(fn($record) => $this->sudahCocok($record)
+                ? null
+                : 'bg-danger-50 dark:bg-danger-400/10')
+
+            ->columns([
                 TextColumn::make('jenis_kayu_label')
-                    ->label('Jenis Kayu')
-                    ->getStateUsing(fn($record) => $this->jenisKayuMap()[$record->id_jenis_kayu] ?? '-')
-                    ->sortable(query: fn(Builder $query, string $direction) => $query->orderBy('id_jenis_kayu', $direction)),
+                    ->label('Jenis kayu')
+                    ->weight('medium')
+                    ->color($abuJikaCocok)
+                    ->getStateUsing(fn($record) => $this->jenisKayuMap()[$record->id_jenis_kayu] ?? '-'),
 
                 TextColumn::make('lahan_label')
                     ->label('Lahan')
-                    ->getStateUsing(fn($record) => $this->lahanMap()[$record->id_lahan] ?? '-')
-                    ->sortable(query: fn(Builder $query, string $direction) => $query->orderBy('id_lahan', $direction)),
+                    ->color($abuJikaCocok)
+                    ->getStateUsing(fn($record) => $this->lahanMap()[$record->id_lahan] ?? '-'),
 
-                TextColumn::make('panjang'),
+                TextColumn::make('panjang')
+                    ->label('Panjang')
+                    ->color($abuJikaCocok),
 
                 TextColumn::make('grade')
                     ->label('Grade')
-                    ->getStateUsing(fn($record) => match ((int) $record->grade) {
-                        1 => 'A',
-                        2 => 'B',
-                        default => '-',
-                    })
-                    ->color(fn($state) => match ($state) {
-                        'A' => 'success',
-                        'B' => 'primary',
-                        default => 'gray',
-                    }),
+                    ->badge()
+                    ->getStateUsing(fn($record) => $this->gradeLabel($record->grade))
+                    ->color('gray'),
 
                 TextColumn::make('diameter')
-                    ->suffix(' cm'),
+                    ->label('Diameter')
+                    ->suffix(' cm')
+                    ->color($abuJikaCocok),
 
                 TextColumn::make('detail_jumlah')
-                    ->label('Turusan 1')
-                    ->suffix(' Btg'),
+                    ->label('Turusan 1 (btg)')
+                    ->alignEnd()
+                    ->color($abuJikaCocok)
+                    ->formatStateUsing(fn($state) => number_format((float) $state, 0, ',', '.')),
 
                 TextColumn::make('turusan_jumlah')
-                    ->label('Turusan 2')
-                    ->suffix(' Btg'),
+                    ->label('Turusan 2 (btg)')
+                    ->alignEnd()
+                    ->color($abuJikaCocok)
+                    ->formatStateUsing(fn($state) => number_format((float) $state, 0, ',', '.')),
 
                 TextColumn::make('selisih')
-                    ->label('Selisih')
+                    ->label('Selisih (T1 − T2)')
+                    ->alignEnd()
                     ->getStateUsing(fn($record) => (float) $record->selisih)
-                    ->formatStateUsing(fn($state) => number_format((float) $state))
-                    ->color(fn($state) => (float) $state < 0 ? 'danger' : ((float) $state > 0 ? 'success' : 'gray')),
-            ])
-            ->defaultSort('selisih');
+                    ->weight(fn($state) => (float) $state === 0.0 ? 'normal' : 'bold')
+                    ->formatStateUsing(function ($state) {
+                        $n = (float) $state;
+
+                        if ($n === 0.0) {
+                            return '–';
+                        }
+
+                        $abs = number_format(abs($n), 0, ',', '.');
+
+                        return $n > 0 ? "+{$abs}" : "−{$abs}";
+                    })
+                    ->color(fn($state) => match (true) {
+                        (float) $state > 0 => 'danger',
+                        (float) $state < 0 => 'primary',
+                        default => 'gray',
+                    }),
+            ]);
     }
 }
