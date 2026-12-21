@@ -29,6 +29,7 @@ class ModalSandingForm
         'hasilSanding.barangSetengahJadi.jenisBarang',
         'triplekMutasiKeluar.jenisKayu',
         'platformMthMutasiKeluar.jenisKayu',
+        'platformJadiMutasiKeluar.jenisBarang',
         'triplekMthMutasiKeluar.jenisKayu',
     ];
 
@@ -46,7 +47,7 @@ class ModalSandingForm
             return 'Plywood';
         }
 
-        if ($item->id_platform_mth_mutasi_keluar !== null) {
+        if ($item->id_platform_mth_mutasi_keluar !== null || $item->id_platform_jadi_mutasi_keluar !== null) {
             return 'Platform';
         }
 
@@ -159,6 +160,22 @@ class ModalSandingForm
                         $set('id_barang_setengah_jadi', null);
                         $set('grade_label', $m?->kw_grade ?? '-');
                         $set('jenis_barang_label', $m?->jenisKayu?->nama_kayu ?? '-');
+                        $set('ukuran_label', $m
+                            ? ($m->panjang + 0) . 'x' . ($m->lebar + 0) . 'x' . ($m->tebal + 0)
+                            : '-');
+                        $set('sisa_tersedia', $sisa);
+                        $set('kuantitas', $sisa);
+
+                        return;
+                    }
+
+                    // Gudang Platform Jadi
+                    if ($serahTerima?->id_platform_jadi_mutasi_keluar !== null) {
+                        $m = $serahTerima?->platformJadiMutasiKeluar;
+
+                        $set('id_barang_setengah_jadi', null);
+                        $set('grade_label', $m?->kw_grade ?? '-');
+                        $set('jenis_barang_label', $m?->jenisBarang?->nama_jenis_barang ?? '-');
                         $set('ukuran_label', $m
                             ? ($m->panjang + 0) . 'x' . ($m->lebar + 0) . 'x' . ($m->tebal + 0)
                             : '-');
@@ -416,6 +433,7 @@ class ModalSandingForm
             ->where(function ($query) use ($currentId) {
                 $query->whereNotNull('id_triplek_mth_mutasi_keluar')
                     ->orWhereNotNull('id_platform_mth_mutasi_keluar')
+                    ->orWhereNotNull('id_platform_jadi_mutasi_keluar')
                     // Bypass Graji Triplek: hasil graji yang langsung diserahkan ke sanding
                     // (sudah dibatasi tujuan = 'sanding' di atas)
                     ->orWhereNotNull('id_hasil_graji_triplek');
@@ -473,6 +491,18 @@ class ModalSandingForm
                     $gradeLabel = self::rapikan($m?->kw_grade);
                     $identitas = 'PM' . $item->id_platform_mth_mutasi_keluar;
                     $label = "{$identitas} · {$kategori} · {$ukuranLabel} {$jenis} {$gradeLabel} · {$tersedia} lbr (platform mentah){$hari}";
+
+                    return [$item->id => $label];
+                }
+
+                // Gudang Platform Jadi
+                if ($item->id_platform_jadi_mutasi_keluar !== null) {
+                    $m = $item->platformJadiMutasiKeluar;
+                    $ukuranLabel = $m ? ($m->panjang + 0) . ' x ' . ($m->lebar + 0) . ' x ' . ($m->tebal + 0) : '-';
+                    $jenis = self::rapikan($m?->jenisBarang?->nama_jenis_barang);
+                    $gradeLabel = self::rapikan($m?->kw_grade);
+                    $identitas = 'PJ' . $item->id_platform_jadi_mutasi_keluar;
+                    $label = "{$identitas} · {$kategori} · {$ukuranLabel} {$jenis} {$gradeLabel} · {$tersedia} lbr (platform jadi){$hari}";
 
                     return [$item->id => $label];
                 }

@@ -40,10 +40,13 @@ class GudangPlatformJadi extends Page
 
     public const TUJUAN_MTH = 'Gudang Platform Mentah';
 
+    public const TUJUAN_SANDING = 'Produksi Sanding';
+
     public const TUJUAN_OPTIONS = [
         self::TUJUAN_HOTPRESS,
         self::TUJUAN_JUAL,
         self::TUJUAN_MTH,
+        self::TUJUAN_SANDING,
     ];
 
     // Tab aktif: 'masuk' (Serah Terima) / 'keluar'
@@ -105,7 +108,7 @@ class GudangPlatformJadi extends Page
     protected function pendingLembarMth(StokPlatformJadi $stok, ?int $kecualiMutasiId = null): int
     {
         $idMutasiPending = SerahTerimaHp::query()
-            ->where('tujuan', TransferPlatformJadiKeMthService::TUJUAN)
+            ->whereIn('tujuan', [TransferPlatformJadiKeMthService::TUJUAN, 'sanding'])
             ->whereNotNull('id_platform_jadi_mutasi_keluar')
             ->where('diterima_oleh', '-')
             ->whereNull('ditolak_oleh')
@@ -142,7 +145,7 @@ class GudangPlatformJadi extends Page
         }
 
         $sudahDiterimaMth = SerahTerimaHp::where('id_platform_jadi_mutasi_keluar', $mutasi->id)
-            ->where('tujuan', TransferPlatformJadiKeMthService::TUJUAN)
+            ->whereIn('tujuan', [TransferPlatformJadiKeMthService::TUJUAN, 'sanding'])
             ->where('diterima_oleh', '!=', '-')
             ->exists();
 
@@ -508,6 +511,8 @@ class GudangPlatformJadi extends Page
             'barangSetengahJadi.ukuran',
             'barangSetengahJadi.jenisBarang',
             'barangSetengahJadi.grade',
+            'serahTerimaHp.platformJadiMutasiKeluar.jenisBarang',
+            'modalSanding.serahTerimaHp.platformJadiMutasiKeluar.jenisBarang',
             'produksiSanding',
         ])
             ->where('tujuan_serah', 'platform_jadi')
@@ -516,6 +521,8 @@ class GudangPlatformJadi extends Page
             ->map(function (HasilSanding $hs) use ($diterimaIds) {
                 $bsj = $hs->barangSetengahJadi;
                 $ukuran = $bsj?->ukuran;
+                $mutasiJadi = $hs->serahTerimaHp?->platformJadiMutasiKeluar
+                    ?? $hs->modalSanding?->serahTerimaHp?->platformJadiMutasiKeluar;
 
                 $st = $diterimaIds->contains($hs->id)
                     ? SerahTerimaPlatformJadi::with('penerima')->where('id_hasil_sanding', $hs->id)->first()
@@ -524,11 +531,13 @@ class GudangPlatformJadi extends Page
                 return (object) [
                     'id' => $hs->id,
                     'no_palet' => $hs->no_palet,
-                    'jenis_barang' => $bsj?->jenisBarang?->nama_jenis_barang ?? '-',
-                    'panjang' => (float) ($ukuran?->panjang ?? 0),
-                    'lebar' => (float) ($ukuran?->lebar ?? 0),
-                    'tebal' => (float) ($ukuran?->tebal ?? 0),
-                    'grade' => $bsj?->grade?->nama_grade ?? '-',
+                    'jenis_barang' => $bsj?->jenisBarang?->nama_jenis_barang
+                        ?? $mutasiJadi?->jenisBarang?->nama_jenis_barang
+                        ?? '-',
+                    'panjang' => (float) ($ukuran?->panjang ?? $mutasiJadi?->panjang ?? 0),
+                    'lebar' => (float) ($ukuran?->lebar ?? $mutasiJadi?->lebar ?? 0),
+                    'tebal' => (float) ($ukuran?->tebal ?? $mutasiJadi?->tebal ?? 0),
+                    'grade' => $bsj?->grade?->nama_grade ?? $mutasiJadi?->kw_grade ?? '-',
                     'jumlah' => (int) $hs->kuantitas,
                     'created_at' => $hs->created_at,
                     'sudah' => $st !== null,
@@ -599,6 +608,8 @@ class GudangPlatformJadi extends Page
                     'barangSetengahJadi.ukuran',
                     'barangSetengahJadi.grade',
                     'barangSetengahJadi.jenisBarang',
+                    'serahTerimaHp.platformJadiMutasiKeluar',
+                    'modalSanding.serahTerimaHp.platformJadiMutasiKeluar',
                 ])->lockForUpdate()->findOrFail($idHasilSanding);
 
                 if (SerahTerimaPlatformJadi::where('id_hasil_sanding', $hs->id)->exists()) {
@@ -607,15 +618,24 @@ class GudangPlatformJadi extends Page
 
                 $bsj = $hs->barangSetengahJadi;
                 $ukuran = $bsj?->ukuran;
-                if (! $bsj || ! $ukuran) {
+                $mutasiJadi = $hs->serahTerimaHp?->platformJadiMutasiKeluar
+                    ?? $hs->modalSanding?->serahTerimaHp?->platformJadiMutasiKeluar;
+
+                if ($bsj && $ukuran) {
+                    $idJenisBarang = (int) $bsj->id_jenis_barang;
+                    $p = (float) $ukuran->panjang;
+                    $l = (float) $ukuran->lebar;
+                    $t = (float) $ukuran->tebal;
+                    $kw = $bsj->grade?->nama_grade;
+                } elseif ($mutasiJadi) {
+                    $idJenisBarang = (int) $mutasiJadi->id_jenis_barang;
+                    $p = (float) $mutasiJadi->panjang;
+                    $l = (float) $mutasiJadi->lebar;
+                    $t = (float) $mutasiJadi->tebal;
+                    $kw = $mutasiJadi->kw_grade;
+                } else {
                     throw new \Exception('Data barang setengah jadi / ukuran tidak lengkap.');
                 }
-
-                $idJenisBarang = (int) $bsj->id_jenis_barang;
-                $p = (float) $ukuran->panjang;
-                $l = (float) $ukuran->lebar;
-                $t = (float) $ukuran->tebal;
-                $kw = $bsj->grade?->nama_grade;
 
                 $qty = (int) $hs->kuantitas;
                 $kubikasi = $this->hitungKubikasi($p, $l, $t, $qty);
@@ -755,7 +775,7 @@ class GudangPlatformJadi extends Page
         if (! in_array($this->tujuanKeluar, self::TUJUAN_OPTIONS, true)) {
             Notification::make()->danger()
                 ->title('Input Gagal')
-                ->body('Tujuan keluar tidak valid. Pilih Hotpress, Jual, atau Gudang Platform Mentah.')
+                ->body('Tujuan keluar tidak valid. Pilih Hotpress, Jual, Gudang Platform Mentah, atau Produksi Sanding.')
                 ->send();
 
             return;
@@ -802,6 +822,14 @@ class GudangPlatformJadi extends Page
                         'diserahkan_oleh' => $user?->name ?? 'System',
                         'diterima_oleh' => '-',
                         'status' => 'Serah ke Gudang Platform Mentah',
+                    ]);
+                } elseif ($this->tujuanKeluar === self::TUJUAN_SANDING) {
+                    SerahTerimaHp::create([
+                        'id_platform_jadi_mutasi_keluar' => $mutasi->id,
+                        'tujuan' => 'sanding',
+                        'diserahkan_oleh' => $user?->name ?? 'System',
+                        'diterima_oleh' => '-',
+                        'status' => 'Serah ke Produksi Sanding',
                     ]);
                 }
             });
