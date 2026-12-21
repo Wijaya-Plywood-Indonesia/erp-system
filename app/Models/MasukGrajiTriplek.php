@@ -39,8 +39,40 @@ class MasukGrajiTriplek extends Model
         return $this->belongsTo(BarangSetengahJadiHp::class, 'id_barang_setengah_jadi_hp');
     }
 
+    public function hasil()
+    {
+        return $this->hasMany(HasilGrajiTriplek::class, 'id_masuk_graji_triplek');
+    }
+
+    /** Modal dikunci kalau hasilnya sudah digunting atau diserahkan. */
+    protected function pastikanBelumDipakai(): void
+    {
+        $terpakai = $this->hasil()->get()
+            ->contains(fn ($h) => $h->children()->exists() || $h->sudahDiserahkan());
+
+        if ($terpakai) {
+            Notification::make()
+                ->danger()
+                ->title('Modal tidak bisa diubah atau dihapus')
+                ->body('Hasilnya sudah digunting atau diserahkan. Batalkan itu dulu.')
+                ->send();
+
+            throw new \Filament\Support\Exceptions\Halt;
+        }
+    }
+
     protected static function booted(): void
     {
+        $kolomHasil = ['isi', 'no_palet', 'id_barang_setengah_jadi_hp', 'id_stok_triplek_mth'];
+
+        static::updating(function (MasukGrajiTriplek $model) use ($kolomHasil) {
+            if ($model->isDirty($kolomHasil)) {
+                $model->pastikanBelumDipakai();
+            }
+        });
+
+        static::deleting(fn (MasukGrajiTriplek $model) => $model->pastikanBelumDipakai());
+
         static::created(function (MasukGrajiTriplek $model) {
             if ($model->id_stok_triplek_mth) {
                 self::adjustStokTriplekMth($model->id_stok_triplek_mth, -(int) $model->isi);
@@ -49,7 +81,7 @@ class MasukGrajiTriplek extends Model
             self::autoCreateHasil($model);
         });
 
-        static::updated(function (MasukGrajiTriplek $model) {
+        static::updated(function (MasukGrajiTriplek $model) use ($kolomHasil) {
             $oldStokId = $model->getOriginal('id_stok_triplek_mth');
             $newStokId = $model->id_stok_triplek_mth;
             $oldIsi = (int) $model->getOriginal('isi');
@@ -61,6 +93,31 @@ class MasukGrajiTriplek extends Model
             if ($newStokId && ($oldStokId !== $newStokId || $oldIsi !== $newIsi)) {
                 self::adjustStokTriplekMth($newStokId, -$newIsi);
             }
+
+            if (! $model->wasChanged($kolomHasil)) {
+                return;
+            }
+
+            $hasil = $model->hasil()->first();
+
+            if (! $hasil) {
+                self::autoCreateHasil($model);
+
+                return;
+            }
+
+            $data = ['isi' => $model->isi, 'no_palet' => $model->no_palet ?? 0];
+
+            if ($model->wasChanged(['id_barang_setengah_jadi_hp', 'id_stok_triplek_mth'])) {
+                $barangId = $model->id_barang_setengah_jadi_hp
+                    ?: ($model->stokTriplekMth()->first() ? self::cariBarangSetengahJadiDariStok($model->stokTriplekMth()->first()) : null);
+
+                if ($barangId) {
+                    $data['id_barang_setengah_jadi_hp'] = $barangId;
+                }
+            }
+
+            $hasil->update($data);
         });
 
         static::deleted(function (MasukGrajiTriplek $model) {
@@ -68,14 +125,19 @@ class MasukGrajiTriplek extends Model
                 self::adjustStokTriplekMth($model->id_stok_triplek_mth, (int) $model->isi);
             }
 
-            HasilGrajiTriplek::query()
-                ->where('id_produksi_graji_triplek', $model->id_produksi_graji_triplek)
-                ->where('no_palet', $model->no_palet ?? 0)
-                ->where('isi', $model->isi)
-                ->whereDoesntHave('serahTerimaHp')
-                ->whereDoesntHave('serahTerimaTriplekJadi')
-                ->first()
-                ?->delete();
+            // Data lama yang belum tersambung dicocokkan seperti sebelumnya
+            $hasil = HasilGrajiTriplek::where('id_masuk_graji_triplek', $model->id)->first()
+                ?? HasilGrajiTriplek::query()
+                    ->where('id_produksi_graji_triplek', $model->id_produksi_graji_triplek)
+                    ->whereNull('id_masuk_graji_triplek')
+                    ->whereNull('parent_id')
+                    ->where('no_palet', $model->no_palet ?? 0)
+                    ->where('isi', $model->isi)
+                    ->whereDoesntHave('serahTerimaHp')
+                    ->whereDoesntHave('serahTerimaTriplekJadi')
+                    ->first();
+
+            $hasil?->delete();
         });
     }
 
@@ -135,6 +197,7 @@ class MasukGrajiTriplek extends Model
 
         HasilGrajiTriplek::create([
             'id_produksi_graji_triplek' => $model->id_produksi_graji_triplek,
+            'id_masuk_graji_triplek' => $model->id,
             'id_barang_setengah_jadi_hp' => $barangId,
             'no_palet' => $model->no_palet ?? 0,
             'isi' => $model->isi,
