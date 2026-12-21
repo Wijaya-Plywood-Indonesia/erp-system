@@ -404,6 +404,7 @@ class HasilSandingForm
             ->whereNull('ditolak_oleh')
             ->where(function ($query) use ($currentId) {
                 $query->whereNotNull('id_triplek_mth_mutasi_keluar')
+                    ->orWhereNotNull('id_triplek_mutasi_keluar')
                     ->orWhereNotNull('id_platform_mth_mutasi_keluar')
                     ->orWhereNotNull('id_platform_jadi_mutasi_keluar')
                     ->orWhereNotNull('id_hasil_graji_triplek');
