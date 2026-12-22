@@ -433,12 +433,11 @@ class HppVeneerKeringPage extends Page
      */
     public function getHppStokPerTanggalProperty(): array
     {
-        // Terbuka otomatis saat ukuran sudah lengkap tapi tidak ada produksinya di periode ini
-        $r    = $this->hppRingkas;
-        $auto = $r['lengkap'] && ! $r['data'];
+        // Pop-up hanya dibuka lewat tombol. "saran" = ukuran sudah lengkap tapi tidak ada produksinya di periode ini.
+        if (! $this->tampilHppStok) {
+            $r = $this->hppRingkas;
 
-        if (! $this->tampilHppStok && ! $auto) {
-            return ['aktif' => false, 'manual' => false, 'tanggal' => null, 'baris' => []];
+            return ['aktif' => false, 'saran' => $r['lengkap'] && ! $r['data'], 'tanggal' => null, 'baris' => []];
         }
 
         $acuan = $this->tanggalAcuanStok();
@@ -464,7 +463,6 @@ class HppVeneerKeringPage extends Page
         $rows = \Illuminate\Support\Facades\DB::query()
             ->fromSub($base, 't')
             ->where('rn', 1)
-            ->limit(300)
             ->get();
 
         $nama   = JenisKayu::pluck('nama_kayu', 'id');
@@ -496,7 +494,7 @@ class HppVeneerKeringPage extends Page
 
         return [
             'aktif'   => true,
-            'manual'  => $this->tampilHppStok,
+            'saran'   => false,
             'tanggal' => $acuan ? Carbon::parse($acuan)->format('d/m/Y') : 'posisi terbaru',
             'baris'   => $baris,
         ];
