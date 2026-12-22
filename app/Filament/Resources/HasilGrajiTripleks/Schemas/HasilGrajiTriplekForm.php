@@ -37,14 +37,7 @@ class HasilGrajiTriplekForm
                                 ->where('id_barang_setengah_jadi_hp', $state)
                                 ->sum('isi');
 
-                            $hasilTotalQuery = \App\Models\HasilGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)
-                                ->where('id_barang_setengah_jadi_hp', $state);
-                            
-                            if ($record) {
-                                $hasilTotalQuery->where('id', '!=', $record->id);
-                            }
-
-                            $hasilTotal = $hasilTotalQuery->sum('isi');
+                            $hasilTotal = \App\Models\HasilGrajiTriplek::modalTerpakai($ownerRecord->id, $record?->id)->get($state, 0);
 
                             $sisa = $modalTotal - $hasilTotal;
                             if ($sisa <= 0) {
@@ -53,11 +46,7 @@ class HasilGrajiTriplekForm
                                     ->exists();
                                 if ($hasNullModal) {
                                     $allModal = \App\Models\MasukGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)->sum('isi');
-                                    $allHasilQuery = \App\Models\HasilGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id);
-                                    if ($record) {
-                                        $allHasilQuery->where('id', '!=', $record->id);
-                                    }
-                                    $sisa = $allModal - $allHasilQuery->sum('isi');
+                                    $sisa = $allModal - \App\Models\HasilGrajiTriplek::modalTerpakai($ownerRecord->id, $record?->id)->sum();
                                 }
                             }
                             if ($sisa > 0) {
@@ -80,16 +69,18 @@ class HasilGrajiTriplekForm
                             ->joinRelationship('jenisBarang')
                             ->joinRelationship('ukuran');
 
+                        // Hasil potongan boleh semua barang, sama seperti saat digunting
                         if ($record?->parent_id) {
-                            return $query->get()->mapWithKeys(fn ($item) => [
-                                $item->id => sprintf(
-                                    '%s | %s | %s | %s',
-                                    $item->grade?->kategoriBarang?->nama_kategori ?? '-',
-                                    $item->ukuran?->nama_ukuran ?? '-',
-                                    $item->grade?->nama_grade ?? '-',
-                                    $item->jenisBarang?->nama_jenis_barang ?? '-'
-                                ),
-                            ]);
+                            return BarangSetengahJadiHp::with(['jenisBarang', 'grade', 'ukuran'])
+                                ->get()
+                                ->mapWithKeys(fn ($item) => [
+                                    $item->id => sprintf(
+                                        '%s | %s | %s',
+                                        $item->jenisBarang?->nama_jenis_barang ?? '-',
+                                        $item->grade?->nama_grade ?? '-',
+                                        $item->ukuran?->nama_ukuran ?? '-'
+                                    ),
+                                ]);
                         }
 
                         $ownerRecord = method_exists($livewire, 'getOwnerRecord') ? $livewire->getOwnerRecord() : null;
@@ -109,17 +100,7 @@ class HasilGrajiTriplekForm
                                 }
                             }
 
-                            $hasilBarangQuery = \App\Models\HasilGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)
-                                ->whereNotNull('id_barang_setengah_jadi_hp');
-                            
-                            if ($record) {
-                                $hasilBarangQuery->where('id', '!=', $record->id);
-                            }
-                            
-                            $hasilBarang = $hasilBarangQuery
-                                ->selectRaw('id_barang_setengah_jadi_hp, sum(isi) as total_hasil')
-                                ->groupBy('id_barang_setengah_jadi_hp')
-                                ->pluck('total_hasil', 'id_barang_setengah_jadi_hp');
+                            $hasilBarang = \App\Models\HasilGrajiTriplek::modalTerpakai($ownerRecord->id, $record?->id);
 
                             $availableIds = [];
                             foreach ($modalBarang as $mb) {
@@ -173,6 +154,19 @@ class HasilGrajiTriplekForm
                     ->numeric()
                     ->required(),
 
+                TextInput::make('jumlah_dipotong')
+                    ->label('Jumlah Asal yang Dipotong')
+                    ->numeric()
+                    ->required()
+                    ->minValue(1)
+                    ->maxValue(fn (?\App\Models\HasilGrajiTriplek $record) => $record?->parent
+                        ? (int) $record->parent->isi + (int) $record->jumlah_dipotong
+                        : null)
+                    ->visible(fn (?\App\Models\HasilGrajiTriplek $record) => (bool) $record?->parent_id)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn ($state, callable $set) => $set('isi', $state ? (int) $state * 2 : null))
+                    ->helperText('Isi terisi otomatis 2x, masih bisa diubah.'),
+
                 TextInput::make('isi')
                     ->label('Isi')
                     ->numeric()
@@ -180,7 +174,8 @@ class HasilGrajiTriplekForm
                     ->rules([
                         fn (callable $get, $livewire, ?\App\Models\HasilGrajiTriplek $record) => function (string $attribute, $value, \Closure $fail) use ($get, $livewire, $record) {
                             $idBarang = $get('id_barang_setengah_jadi_hp');
-                            if (!$idBarang) return;
+                            // Hasil potongan divalidasi lewat jumlah_dipotong
+                            if (!$idBarang || $record?->parent_id) return;
 
                             $ownerRecord = method_exists($livewire, 'getOwnerRecord') ? $livewire->getOwnerRecord() : null;
                             if ($ownerRecord && $ownerRecord instanceof \App\Models\ProduksiGrajitriplek) {
@@ -191,11 +186,7 @@ class HasilGrajiTriplekForm
 
                                 if ($hasNullModal) {
                                     $allModal = \App\Models\MasukGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)->sum('isi');
-                                    $allHasilQuery = \App\Models\HasilGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id);
-                                    if ($record) {
-                                        $allHasilQuery->where('id', '!=', $record->id);
-                                    }
-                                    $sisaTotal = $allModal - $allHasilQuery->sum('isi');
+                                    $sisaTotal = $allModal - \App\Models\HasilGrajiTriplek::modalTerpakai($ownerRecord->id, $record?->id)->sum();
                                     if ($value > $sisaTotal) {
                                         $fail("Jumlah isi melebihi sisa yang tersedia dari Modal ({$sisaTotal}).");
                                     }
@@ -207,14 +198,7 @@ class HasilGrajiTriplekForm
                                     ->where('id_barang_setengah_jadi_hp', $idBarang)
                                     ->sum('isi');
 
-                                $hasilTotalQuery = \App\Models\HasilGrajiTriplek::where('id_produksi_graji_triplek', $ownerRecord->id)
-                                    ->where('id_barang_setengah_jadi_hp', $idBarang);
-                                
-                                if ($record) {
-                                    $hasilTotalQuery->where('id', '!=', $record->id);
-                                }
-
-                                $hasilTotal = $hasilTotalQuery->sum('isi');
+                                $hasilTotal = \App\Models\HasilGrajiTriplek::modalTerpakai($ownerRecord->id, $record?->id)->get($idBarang, 0);
                                 $sisa = $modalTotal - $hasilTotal;
 
                                 if ($value > $sisa) {

@@ -286,6 +286,8 @@
         @endif
     </div>
 
+    @include('filament.pages.partials.hpp-stok-per-tanggal', ['hs' => $this->hppStokPerTanggal])
+
     {{-- Summary bar --}}
 
     <div class="bg-white dark:bg-gray-800 rounded-sm border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
