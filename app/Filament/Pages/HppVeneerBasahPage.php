@@ -41,6 +41,7 @@ class HppVeneerBasahPage extends Page
     public string $filterBulan     = '';   // format YYYY-MM, kosong = semua bulan
     public string $filterTanggalMulai = '';
     public string $filterTanggalSelesai = '';
+    public bool   $tampilHppStok   = false; // tabel "HPP stok per tanggal" (semua ukuran)
     public bool   $tampilNilaiStok = false;  // kolom Nilai Stok disembunyikan secara bawaan
 
     // ── Query dasar (dipakai tabel & ringkasan) ────────────────
@@ -367,6 +368,92 @@ class HppVeneerBasahPage extends Page
             ->distinct()
             ->orderBy('panjang')->orderBy('lebar')->orderBy('tebal')
             ->get();
+    }
+
+    // ── HPP stok per tanggal ───────────────────────────────────
+
+    public function toggleHppStok(): void
+    {
+        $this->tampilHppStok = ! $this->tampilHppStok;
+    }
+
+    /** Tanggal acuan: akhir rentang tanggal, atau akhir bulan yang dipilih; kosong = posisi terbaru. */
+    protected function tanggalAcuanStok(): ?string
+    {
+        if ($this->filterTanggalSelesai) {
+            return $this->filterTanggalSelesai;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}$/', $this->filterBulan)) {
+            return \Carbon\Carbon::createFromFormat('Y-m-d', $this->filterBulan.'-01')->endOfMonth()->toDateString();
+        }
+
+        return null;
+    }
+
+    /**
+     * HPP Average TERAKHIR tiap produk (jenis kayu + ukuran + KW) sampai tanggal acuan,
+     * walau produk itu tidak dikerjakan di rentang tanggal yang sedang dilihat.
+     * Filter jenis kayu, ukuran, dan KW tetap berlaku; filter tanggal mulai dan bulan tidak.
+     */
+    public function getHppStokPerTanggalProperty(): array
+    {
+        // Terbuka otomatis saat ukuran sudah lengkap tapi tidak ada produksinya di periode ini
+        $r    = $this->hppRingkas;
+        $auto = $r['lengkap'] && ! $r['data'];
+
+        if (! $this->tampilHppStok && ! $auto) {
+            return ['aktif' => false, 'manual' => false, 'tanggal' => null, 'baris' => []];
+        }
+
+        $acuan = $this->tanggalAcuanStok();
+
+        $base = HppVeneerBasahLog::query()
+            ->when($acuan, fn ($q) => $q->whereDate('tanggal', '<=', $acuan))
+            ->when($this->filterJenisKayu, fn ($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
+            ->when($this->filterPanjang, fn ($q) => $q->where('panjang', $this->filterPanjang))
+            ->when($this->filterLebar, fn ($q) => $q->where('lebar', $this->filterLebar))
+            ->when($this->filterTebal, fn ($q) => $q->where('tebal', $this->filterTebal))
+            ->when(trim($this->filterKw) !== '', fn ($q) => $this->flexibleSearch($q, $this->filterKw, $this->logSearchConfig()))
+            ->reorder()
+            ->selectRaw('
+                id, id_jenis_kayu, panjang, lebar, tebal, kw, tanggal, hpp_average,
+                stok_lembar_after, stok_kubikasi_after,
+                ROW_NUMBER() OVER (
+                    PARTITION BY id_jenis_kayu, panjang, lebar, tebal, kw
+                    ORDER BY tanggal DESC, id DESC
+                ) AS rn
+            ');
+
+        $nama = JenisKayu::pluck('nama_kayu', 'id');
+
+        $baris = DB::query()
+            ->fromSub($base, 't')
+            ->where('rn', 1)
+            ->orderBy('id_jenis_kayu')->orderBy('panjang')->orderBy('lebar')->orderBy('tebal')->orderBy('kw')
+            ->limit(300)
+            ->get()
+            ->map(fn ($x) => [
+                'jenis_id' => (string) $x->id_jenis_kayu,
+                'jenis'    => $nama[$x->id_jenis_kayu] ?? '-',
+                'panjang'  => (string) $x->panjang,
+                'lebar'    => (string) $x->lebar,
+                'tebal'    => (string) $x->tebal,
+                'ukuran'   => (float) $x->panjang.'×'.(float) $x->lebar.'×'.(float) $x->tebal,
+                'kw'       => (string) $x->kw,
+                'stok_m3'  => (float) $x->stok_kubikasi_after,
+                'stok_lbr' => (int) $x->stok_lembar_after,
+                'hpp'      => (float) $x->hpp_average,
+                'terakhir' => \Carbon\Carbon::parse($x->tanggal)->format('d/m/Y'),
+            ])
+            ->all();
+
+        return [
+            'aktif'   => true,
+            'manual'  => $this->tampilHppStok,
+            'tanggal' => $acuan ? \Carbon\Carbon::parse($acuan)->format('d/m/Y') : 'posisi terbaru',
+            'baris'   => $baris,
+        ];
     }
 
     protected function logSearchConfig(): array
