@@ -57,7 +57,7 @@
             <table class="w-full text-xs border-collapse">
                 <thead class="sticky top-0 z-10">
                     <tr class="bg-zinc-800 text-white uppercase text-center">
-                        @foreach (['Tanggal','P','L','T','Jenis','KW1','KW2','KW3','KW4','Banyak','m³','TTL PKJ','Harga','Ongkos/m³','Mesin','Ongkos mesin','Ongkos/m³ + mesin','Ongkos/lembar','Keterangan'] as $h)
+                        @foreach (['Tanggal','P','L','T','Jenis','KW1','KW2','KW3','KW4','AF (cm)','Banyak','m³','TTL PKJ','Harga','Ongkos/m³','Mesin','Ongkos mesin','Ongkos/m³ + mesin','Ongkos/lembar','Keterangan'] as $h)
                             <th class="px-2 py-2 border border-zinc-600 whitespace-nowrap">{{ $h }}</th>
                         @endforeach
                     </tr>
@@ -86,10 +86,11 @@
                                     @foreach ([1,2,3,4] as $k)
                                         <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right">{{ $r['kw'][$k] ? $rp($r['kw'][$k]) : '' }}</td>
                                     @endforeach
+                                    <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right {{ ($r['af'] ?? 0) > 0 ? 'bg-sky-100 dark:bg-sky-900/40 font-medium' : '' }}">{{ ($r['af'] ?? 0) > 0 ? $rp($r['af']) : '' }}</td>
                                     <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right font-medium">{{ $rp($r['byk']) }}</td>
                                     <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right">{{ $dec($r['m3'], 4) }}</td>
                                 @else
-                                    <td colspan="10" class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-center text-zinc-400">Tidak ada hasil</td>
+                                    <td colspan="11" class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-center text-zinc-400">Tidak ada hasil</td>
                                 @endif
 
                                 @if ($n === 0)
@@ -104,6 +105,9 @@
                                         @foreach ($b['kendala'] as $k)
                                             <div class="text-zinc-600 dark:text-zinc-400">• {{ $k }}</div>
                                         @endforeach
+                                        @foreach ($b['peringatan'] ?? [] as $w)
+                                            <div class="mt-1 text-amber-600 font-medium">⚠ {{ $w }}</div>
+                                        @endforeach
                                         @if ($b['overflow'] > 0)
                                             <div class="mt-1 text-amber-600 font-medium">
                                                 ⚠ Ada {{ $b['overflow'] }} ukuran lain yang tidak muat di Excel (maks 6 baris/hari).
@@ -115,7 +119,7 @@
                         @endforeach
                     @empty
                         <tr>
-                            <td colspan="19" class="py-16 text-center text-zinc-400">
+                            <td colspan="20" class="py-16 text-center text-zinc-400">
                                 Tidak ada produksi dryer {{ $shift }} pada bulan ini.
                             </td>
                         </tr>
@@ -125,7 +129,7 @@
                 @if ($s && $days->isNotEmpty())
                     <tfoot>
                         <tr class="bg-zinc-100 dark:bg-zinc-900 font-bold border-t-2 border-zinc-400">
-                            <td class="px-2 py-2 border border-zinc-300 dark:border-zinc-700 text-center" colspan="9">Total / rata-rata</td>
+                            <td class="px-2 py-2 border border-zinc-300 dark:border-zinc-700 text-center" colspan="10">Total / rata-rata</td>
                             <td class="px-2 py-2 border border-zinc-300 dark:border-zinc-700 text-right">{{ $rp($s['total_byk']) }}</td>
                             <td class="px-2 py-2 border border-zinc-300 dark:border-zinc-700 text-right">{{ $dec($s['total_m3'], 4) }}</td>
                             <td class="px-2 py-2 border border-zinc-300 dark:border-zinc-700 text-center">{{ $dec($s['avg_pkj'], 1) }}</td>

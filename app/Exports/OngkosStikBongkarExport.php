@@ -6,6 +6,7 @@ use App\Filament\Pages\OngkosStikBongkar\Transformers\OngkosStikBongkarDataMap a
 use Carbon\Carbon;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -33,8 +34,12 @@ class OngkosStikBongkarExport
 
     public static function download(array $laporan, Carbon $bulan, string $filename): StreamedResponse
     {
-        $spreadsheet = IOFactory::load(storage_path('app/' . self::TEMPLATE));
-        $sheet = $spreadsheet->getSheetByName(self::SHEET);
+        $path = storage_path('app/' . self::TEMPLATE);
+        if (! is_file($path)) {
+            throw new \RuntimeException("Template Excel tidak ditemukan: {$path}");
+        }
+        $spreadsheet = IOFactory::load($path);
+        $sheet = $spreadsheet->getSheetByName(self::SHEET) ?? throw new \RuntimeException('Sheet "' . self::SHEET . '" tidak ada di template');
         $spreadsheet->getSheetByName('Master')
             ->setCellValue('E1', Date::PHPToExcel($bulan->copy()->startOfMonth()->setTime(0, 0)));
 
@@ -76,10 +81,10 @@ class OngkosStikBongkarExport
                 $sheet->setCellValue("AG{$r}", "=IF(AE{$r}=\"\",V{$r}*W{$r}*X{$r}*AF{$r}/10000000,V{$r}*W{$r}*AE{$r}/1000000)");
 
                 if ($i < $nS) {
-                    self::isiBaris($sheet, $r, $stik['rows'][$i], ['C', 'D', 'E', 'F'], self::KW_STIK, null);
+                    self::isiBaris($sheet, $r, $stik['rows'][$i], ['C', 'D', 'E', 'F'], self::KW_STIK, 'L', null);
                 }
                 if ($i < $nB) {
-                    self::isiBaris($sheet, $r, $bongkar['rows'][$i], ['V', 'W', 'X', 'Y'], self::KW_BONGKAR, 'U');
+                    self::isiBaris($sheet, $r, $bongkar['rows'][$i], ['V', 'W', 'X', 'Y'], self::KW_BONGKAR, 'AE', 'U');
                 }
             }
 
@@ -104,12 +109,25 @@ class OngkosStikBongkarExport
             $sheet->setCellValue("AM{$top}", "=IFERROR((AI{$top}+AL{$top})/SUM(AG{$top}:AG{$end}),\"\")");
             $sheet->setCellValue("AN{$top}", "=IFERROR((AI{$top}+AL{$top})/SUM(AF{$top}:AF{$end}),\"\")");
 
-            foreach (['A', 'O', 'P', 'Q', 'R', 'T', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AM', 'AN'] as $c) {
+            $kolomMerge = ['A', 'O', 'P', 'Q', 'R', 'T', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AM', 'AN'];
+            foreach ($kolomMerge as $c) {
                 $sheet->mergeCells("{$c}{$top}:{$c}{$end}");
             }
 
+            // Garis tabel dipasang eksplisit, tidak mengandalkan baris contoh template. Di template, sel hasil
+            // merge (A5:A13 dst.) tidak punya border, jadi garis kiri/kanan/bawah blok hanya muncul di baris
+            // paling atas dan terlihat terputus di Excel. Di Excel asli, SEMUA sel dalam rentang merge berborder.
+            $hitam = ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FF000000']];
+            foreach (["B{$top}:N{$end}", "U{$top}:AG{$end}"] as $area) { // rincian ukuran Stik & Bongkar
+                $sheet->getStyle($area)->applyFromArray(['borders' => ['allBorders' => $hitam]]);
+            }
+            foreach ($kolomMerge as $c) { // blok per hari: garis luar di tiap baris tepi
+                $sheet->getStyle("{$c}{$top}:{$c}{$end}")->applyFromArray(['borders' => ['outline' => $hitam]]);
+            }
+
             // Keterangan bongkar (kolom AO) – satu baris per kendala
-            foreach (array_slice($bongkar['kendala'] ?? [], 0, $H) as $i => $teks) {
+            $catatan = array_merge($bongkar['kendala'] ?? [], array_map(fn ($t) => '[Stik] ' . $t, $stik['peringatan'] ?? []), $bongkar['peringatan'] ?? []);
+            foreach (array_slice($catatan, 0, $H) as $i => $teks) {
                 $sheet->setCellValue('AO' . ($top + $i), $teks);
             }
 
@@ -138,7 +156,7 @@ class OngkosStikBongkarExport
         ]);
     }
 
-    private static function isiBaris($sheet, int $r, array $row, array $kolomUkuran, array $kolomKw, ?string $kolomKedi): void
+    private static function isiBaris($sheet, int $r, array $row, array $kolomUkuran, array $kolomKw, string $kolomAf, ?string $kolomKedi): void
     {
         [$cp, $cl, $ct, $cj] = $kolomUkuran;
         $sheet->setCellValue($cp . $r, $row['p']);
@@ -149,6 +167,9 @@ class OngkosStikBongkarExport
             if ($jumlah > 0) {
                 $sheet->setCellValue($kolomKw[$k - 1] . $r, $jumlah);
             }
+        }
+        if (($row['af'] ?? 0) > 0) {
+            $sheet->setCellValue($kolomAf . $r, $row['af']); // af(cm): volume memakai rumus p x l x af
         }
         if ($kolomKedi && ! empty($row['kedi_label'])) {
             $sheet->setCellValue($kolomKedi . $r, $row['kedi_label']);

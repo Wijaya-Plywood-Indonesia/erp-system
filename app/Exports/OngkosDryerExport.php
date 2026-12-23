@@ -29,22 +29,26 @@ class OngkosDryerExport
         'pagi' => [
             'p' => 'B', 'l' => 'C', 't' => 'D', 'jenis' => 'E',
             'kw' => [1 => 'F', 2 => 'G', 3 => 'H', 4 => 'I'],
-            'pkj' => 'M', 'mesin' => 'P', 'ket' => 'T',
+            'af' => 'J', 'pkj' => 'M', 'mesin' => 'P', 'ket' => 'T',
             'harga' => 'N', 'ongkos_mesin' => 'Q',
         ],
         'malam' => [
             'p' => 'V', 'l' => 'W', 't' => 'X', 'jenis' => 'Y',
             'kw' => [1 => 'Z', 2 => 'AA', 3 => 'AB', 4 => 'AC'],
-            'pkj' => 'AG', 'mesin' => 'AJ', 'ket' => 'AN',
+            'af' => 'AD', 'pkj' => 'AG', 'mesin' => 'AJ', 'ket' => 'AN',
             'harga' => 'AH', 'ongkos_mesin' => 'AK',
         ],
     ];
 
     public static function download(array $laporan, Carbon $bulan, string $filename): StreamedResponse
     {
-        $spreadsheet = IOFactory::load(storage_path('app/' . self::TEMPLATE));
-        $master = $spreadsheet->getSheetByName('Master');
-        $dryer  = $spreadsheet->getSheetByName('Dryer');
+        $path = storage_path('app/' . self::TEMPLATE);
+        if (! is_file($path)) {
+            throw new \RuntimeException("Template Excel tidak ditemukan: {$path}");
+        }
+        $spreadsheet = IOFactory::load($path);
+        $master = $spreadsheet->getSheetByName('Master') ?? throw new \RuntimeException("Sheet 'Master' tidak ada di template");
+        $dryer  = $spreadsheet->getSheetByName('Dryer') ?? throw new \RuntimeException("Sheet 'Dryer' tidak ada di template");
 
         // Master!E1 = tanggal awal; kolom A (tanggal) di sheet Dryer adalah rumus dari sini
         $master->setCellValue('E1', Date::PHPToExcel($bulan->copy()->startOfMonth()->setTime(0, 0)));
@@ -71,6 +75,9 @@ class OngkosDryerExport
                     $dryer->setCellValue($c['l'] . $row, $r['l']);
                     $dryer->setCellValue($c['t'] . $row, $r['t']);
                     $dryer->setCellValue($c['jenis'] . $row, $r['jenis']);
+                    if (($r['af'] ?? 0) > 0) {
+                        $dryer->setCellValue($c['af'] . $row, $r['af']); // af(cm): m3 = p x l x af
+                    }
                     foreach ($r['kw'] as $k => $jumlah) {
                         if ($jumlah > 0) {
                             $dryer->setCellValue($c['kw'][$k] . $row, $jumlah);
@@ -91,7 +98,7 @@ class OngkosDryerExport
                 }
 
                 // Keterangan / kendala: satu baris per kendala
-                $ket = $blok['kendala'];
+                $ket = array_merge($blok['kendala'], $blok['peringatan'] ?? []);
                 if ($blok['overflow'] > 0) {
                     $ket[] = "Ada {$blok['overflow']} ukuran lain yang tidak muat (maks " . Map::MAX_BARIS . " baris) - lihat di web";
                 }

@@ -7,8 +7,8 @@
         $days = collect($laporan['days'] ?? [])->filter(fn ($d) => $d[$sisi] ?? null);
         $cell = 'px-2 py-1 border border-zinc-200 dark:border-zinc-800';
         $headers = $bongkar
-            ? ['Tanggal','Kedi','P','L','T','Jenis','KW1','KW2','KW3','KW4','KW5','Banyak','m³','TTL PKJ','Harga','Ongkos/m³','Mesin','Ongkos mesin','Ongkos/m³ + mesin','Ongkos/lembar','Keterangan']
-            : ['Tanggal','P','L','T','Jenis','KW1','KW2','KW3','KW4','KW5','Banyak','m³','TTL PKJ','Harga','Ongkos/m³','Ongkos/lembar','Keterangan'];
+            ? ['Tanggal','Kedi','P','L','T','Jenis','KW1','KW2','KW3','KW4','KW5','AF (cm)','Banyak','m³','TTL PKJ','Harga','Ongkos/m³','Mesin','Ongkos mesin','Ongkos/m³ + mesin','Ongkos/lembar','Keterangan']
+            : ['Tanggal','P','L','T','Jenis','KW1','KW2','KW3','KW4','KW5','AF (cm)','Banyak','m³','TTL PKJ','Harga','Ongkos/m³','Ongkos/lembar','Keterangan'];
     @endphp
 
     <div class="p-4 bg-white dark:bg-zinc-900 rounded-lg shadow border border-zinc-200 dark:border-zinc-700">
@@ -84,12 +84,16 @@
                                     <td class="{{ $cell }} text-center">{{ $r['t'] + 0 }}</td>
                                     <td class="{{ $cell }} text-center uppercase">{{ $r['jenis'] }}</td>
                                     @foreach ([1,2,3,4,5] as $k)
-                                        <td class="{{ $cell }} text-right">{{ $r['kw'][$k] ? $rp($r['kw'][$k]) : '' }}</td>
+                                        <td class="{{ $cell }} text-right {{ $k === 5 && ! empty($r['kw_lain']) ? 'bg-amber-100 dark:bg-amber-900/40' : '' }}"
+                                            @if ($k === 5 && ! empty($r['kw_lain'])) title="KW asli: {{ implode(', ', $r['kw_lain']) }}" @endif>
+                                            {{ $r['kw'][$k] ? $rp($r['kw'][$k]) : '' }}
+                                        </td>
                                     @endforeach
+                                    <td class="{{ $cell }} text-right {{ ($r['af'] ?? 0) > 0 ? 'bg-sky-100 dark:bg-sky-900/40 font-medium' : '' }}">{{ ($r['af'] ?? 0) > 0 ? $rp($r['af']) : '' }}</td>
                                     <td class="{{ $cell }} text-right font-medium">{{ $rp($r['byk']) }}</td>
                                     <td class="{{ $cell }} text-right">{{ $dec($r['m3'], 4) }}</td>
                                 @else
-                                    <td colspan="{{ $bongkar ? 12 : 11 }}" class="{{ $cell }} text-center text-zinc-400">Tidak ada hasil</td>
+                                    <td colspan="{{ $bongkar ? 13 : 12 }}" class="{{ $cell }} text-center text-zinc-400">Tidak ada hasil</td>
                                 @endif
 
                                 @if ($n === 0)
@@ -105,6 +109,9 @@
                                     <td rowspan="{{ $baris }}" class="{{ $cell }} align-top min-w-[220px]">
                                         @foreach ($b['kendala'] as $k)
                                             <div class="text-zinc-600 dark:text-zinc-400">• {{ $k }}</div>
+                                        @endforeach
+                                        @foreach ($b['peringatan'] ?? [] as $w)
+                                            <div class="mt-1 text-amber-600 font-medium">⚠ {{ $w }}</div>
                                         @endforeach
                                     </td>
                                 @endif
