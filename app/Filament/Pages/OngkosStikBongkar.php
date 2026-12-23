@@ -110,7 +110,7 @@ class OngkosStikBongkar extends Page
             );
         } catch (\Throwable $e) {
             Log::error('OngkosStikBongkar export: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
-            Notification::make()->title('Export gagal')->body('Cek log aplikasi.')->danger()->send();
+            Notification::make()->title('Export gagal')->body(\Illuminate\Support\Str::limit($e->getMessage(), 300))->danger()->persistent()->send();
             return null;
         }
     }

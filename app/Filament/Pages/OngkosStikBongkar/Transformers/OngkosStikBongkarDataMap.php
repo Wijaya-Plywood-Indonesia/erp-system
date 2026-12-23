@@ -52,7 +52,7 @@ class OngkosStikBongkarDataMap
 
         $rows = self::barisUkuran(
             $list->flatMap->detailHasilStik->map(fn ($h) => [
-                'ukuran' => $h->ukuran, 'kayu' => $h->jenisKayu?->nama_kayu, 'kw' => self::angkaKw($h->kw), 'jml' => (int) $h->total_lembar, 'kedi' => null,
+                'ukuran' => $h->ukuran, 'kayu' => $h->jenisKayu?->nama_kayu, 'kw' => $h->kw, 'jml' => (int) $h->total_lembar, 'kedi' => null,
             ])
         );
 
@@ -62,7 +62,7 @@ class OngkosStikBongkarDataMap
         $harga = $ttlPkj * $tarifPkj;
 
         return [
-            'rows' => $rows, 'overflow' => 0,
+            'rows' => $rows, 'overflow' => 0, 'peringatan' => self::peringatanKw($rows),
             'byk' => $byk, 'm3' => $m3,
             'ttl_pkj' => $ttlPkj, 'harga' => $harga,
             'ongkos_per_m3' => $m3 > 0 ? $harga / $m3 : null,
@@ -80,7 +80,7 @@ class OngkosStikBongkarDataMap
 
         $rows = self::barisUkuran(
             $list->flatMap(fn ($p) => $p->detailBongkarKedi->map(fn ($h) => [
-                'ukuran' => $h->ukuran, 'kayu' => $h->jenisKayu?->nama_kayu, 'kw' => self::angkaKw($h->kw), 'jml' => (int) $h->jumlah,
+                'ukuran' => $h->ukuran, 'kayu' => $h->jenisKayu?->nama_kayu, 'kw' => $h->kw, 'jml' => (int) $h->jumlah,
                 'kedi' => self::labelKedi($h->kode_kedi ?: $p->kode_kedi ?: $p->mesin?->nama_mesin),
             ]))
         );
@@ -110,7 +110,7 @@ class OngkosStikBongkarDataMap
         }
 
         return [
-            'rows' => $rows, 'overflow' => 0,
+            'rows' => $rows, 'overflow' => 0, 'peringatan' => self::peringatanKw($rows),
             'byk' => $byk, 'm3' => $m3,
             'ttl_pkj' => $ttlPkj, 'jml_mesin' => $jmlMesin,
             'harga' => $harga, 'ongkos_mesin' => $ongkosMesin,
@@ -122,34 +122,58 @@ class OngkosStikBongkarDataMap
     }
 
     /**
-     * Kelompokkan per (kedi, p, l, t, jenis) dan pecah per KW 1-5.
+     * Kelompokkan per (kedi, p, l, t, jenis, af?) dan pecah per KW 1-5.
+     *
+     * Aturan KW (kolom kw di database berupa teks bebas):
+     *  - berisi "af" (af, afs, afm, afval)  -> kolom AF (cm), baris TERPISAH, volume = p x l x af / 1.000.000
+     *  - angka 1-5 ("2", "KW 3")            -> kolom KW1..KW5
+     *  - selain itu (kosong, "-", huruf lain) -> kolom KW5 dan DITANDAI sebagai peringatan,
+     *    supaya tidak hilang diam-diam.
      * Label kedi hanya dicantumkan di baris pertama tiap kedi (seperti di Excel).
      */
     private static function barisUkuran(Collection $items): array
     {
         $rows = $items
             ->filter(fn ($i) => $i['ukuran'])
-            ->groupBy(fn ($i) => ($i['kedi'] ?? '') . '|' . $i['ukuran']->panjang . '|' . $i['ukuran']->lebar . '|' . $i['ukuran']->tebal . '|' . self::kodeJenis($i['kayu']))
+            ->map(function ($i) {
+                [$tipe, $no] = self::klasifikasiKw($i['kw']);
+                $i['tipe'] = $tipe;
+                $i['no'] = $no;
+                $i['kw_label'] = trim((string) $i['kw']) === '' ? '(kosong)' : trim((string) $i['kw']);
+
+                return $i;
+            })
+            ->groupBy(fn ($i) => ($i['kedi'] ?? '') . '|' . $i['ukuran']->panjang . '|' . $i['ukuran']->lebar . '|' . $i['ukuran']->tebal . '|' . self::kodeJenis($i['kayu']) . '|' . ($i['tipe'] === 'af' ? 'af' : 'kw'))
             ->map(function ($g) {
                 $u = $g->first()['ukuran'];
                 $kw = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
+                $af = 0;
+                $lain = [];
                 foreach ($g as $i) {
-                    if ($i['kw'] >= 1 && $i['kw'] <= 5) {
-                        $kw[$i['kw']] += $i['jml'];
+                    if ($i['tipe'] === 'af') {
+                        $af += $i['jml'];
+                    } else {
+                        $kw[$i['no']] += $i['jml'];
+                        if ($i['tipe'] === 'lain') {
+                            $lain[] = $i['kw_label'];
+                        }
                     }
                 }
-                $byk = array_sum($kw);
                 [$p, $l, $t] = [(float) $u->panjang, (float) $u->lebar, (float) $u->tebal];
+                $byk = array_sum($kw) + $af;                       // Excel: byk = SUM(kw1..kw5, af)
+                $m3 = $af > 0
+                    ? ($p * $l * $af) / 1000000                    // rumus af(cm)
+                    : ($p * $l * $t * $byk) / 10000000;
 
                 return [
                     'kedi' => $g->first()['kedi'], 'kedi_label' => null,
                     'p' => $p, 'l' => $l, 't' => $t,
                     'jenis' => self::kodeJenis($g->first()['kayu']),
-                    'kw' => $kw, 'byk' => $byk,
-                    'm3' => ($p * $l * $t * $byk) / 10000000,
+                    'kw' => $kw, 'af' => $af, 'byk' => $byk, 'm3' => $m3,
+                    'kw_lain' => array_values(array_unique($lain)),
                 ];
             })
-            ->sortBy(fn ($r) => sprintf('%s|%06.1f|%06.1f|%06.2f|%s', $r['kedi'], $r['p'], $r['l'], $r['t'], $r['jenis']))
+            ->sortBy(fn ($r) => sprintf('%s|%06.1f|%06.1f|%06.2f|%s|%d', $r['kedi'], $r['p'], $r['l'], $r['t'], $r['jenis'], $r['af'] > 0 ? 1 : 0))
             ->values()
             ->all();
 
@@ -160,6 +184,29 @@ class OngkosStikBongkarDataMap
         }
 
         return $rows;
+    }
+
+    /** @return array{0:string,1:?int} [tipe 'af'|'kw'|'lain', nomor KW] */
+    private static function klasifikasiKw($kw): array
+    {
+        $raw = strtolower(trim((string) $kw));
+
+        if (str_contains($raw, 'af')) {
+            return ['af', null];
+        }
+        if (preg_match('/^\D*([1-5])\D*$/', $raw, $m)) {
+            return ['kw', (int) $m[1]];
+        }
+
+        return ['lain', 5];
+    }
+
+    /** Daftar KW tidak standar pada satu blok -> teks peringatan. */
+    private static function peringatanKw(array $rows): array
+    {
+        $lain = collect($rows)->pluck('kw_lain')->flatten()->unique()->values();
+
+        return $lain->isEmpty() ? [] : ['KW "' . $lain->implode('", "') . '" tidak standar, dimasukkan ke kolom KW5'];
     }
 
     private static function hitungPekerja($pegawai): int
@@ -184,12 +231,6 @@ class OngkosStikBongkarDataMap
             'avg_m3_mesin'  => $avg('ongkos_m3_mesin'),
             'avg_per_lb'    => $avg('ongkos_per_lb'),
         ];
-    }
-
-    /** kw di database bertipe string ("1", "KW 2", dll) -> ambil angkanya. */
-    private static function angkaKw($kw): int
-    {
-        return preg_match('/\d+/', (string) $kw, $m) ? (int) $m[0] : 0;
     }
 
     public static function labelKedi(?string $kode): ?string
