@@ -1,126 +1,136 @@
 <x-filament-panels::page>
-    <div class="flex items-center justify-between bg-white dark:bg-gray-900 px-4 py-3 rounded-xl shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10">
-        {{-- Mesin Filter --}}
-        <div class="flex items-center gap-3">
-            <x-heroicon-m-funnel class="w-5 h-5 text-gray-400" />
-            <select wire:model.live="mesin_id" class="border-none bg-transparent dark:bg-gray-900 focus:ring-0 text-sm font-semibold text-gray-900 dark:text-white cursor-pointer px-2 py-1">
-                <option value="" class="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">Semua Mesin Produksi</option>
-                @foreach($this->mesins as $m)
-                    <option value="{{ $m->id }}" class="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">{{ $m->nama_mesin }}</option>
+    {{-- CSS ditulis di sini supaya jalan tanpa custom theme --}}
+    <style>
+        .pt { --garis: #e5e7eb; --latar: #fff; --zebra: #f9fafb; --redup: #6b7280; --angka: #15803d; --grade: #1d4ed8; font-variant-numeric: tabular-nums; }
+        .dark .pt { --garis: #27272a; --latar: #18181b; --zebra: #1f1f23; --redup: #a1a1aa; --angka: #4ade80; --grade: #93c5fd; }
+        .pt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .pt-input { height: 32px; padding: 0 10px; font-size: 13px; border: 1px solid var(--garis); border-radius: 6px; background: var(--latar); }
+        .pt-btn { height: 32px; padding: 0 10px; font-size: 12px; font-weight: 600; border: 1px solid var(--garis); border-radius: 6px; background: var(--latar); cursor: pointer; }
+        .pt-btn.aktif { background: #f59e0b; border-color: #f59e0b; color: #18181b; }
+        .pt-kartu { margin-top: 12px; border: 1px solid var(--garis); border-radius: 10px; background: var(--latar); }
+        .pt-judul { padding: 8px 12px; font-size: 14px; font-weight: 700; border-bottom: 1px solid var(--garis); }
+        .pt-judul span { font-weight: 400; color: var(--redup); margin-left: 8px; }
+        .pt-kolom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(470px, 100%), 1fr)); column-gap: 20px; align-items: start; padding: 0 12px 6px; }
+        [x-cloak] { display: none !important; }
+        @media (max-width: 640px) { .pt-gulir { overflow-x: auto; } }
+        .pt table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .pt th { padding: 6px 4px; text-align: left; font-size: 11px; font-weight: 600; color: var(--redup); }
+        .pt td { padding: 3px 4px; height: 30px; border-top: 1px solid var(--garis); }
+        .pt tbody tr:nth-child(even) { background: var(--zebra); }
+        .pt .kanan { text-align: right; }
+        .pt-ukuran { font-family: ui-monospace, monospace; white-space: nowrap; }
+        .pt-grade { color: var(--grade); font-weight: 700; white-space: nowrap; }
+        .pt-target { font-size: 14px; font-weight: 800; color: var(--angka); white-space: nowrap; }
+        .pt-kayu { display: inline-block; margin: 1px 2px 1px 0; padding: 1px 6px; border: 1px solid var(--garis); border-radius: 5px; }
+        .pt-kayu:hover, .pt-kayu:focus-visible { border-color: #f59e0b; color: #f59e0b; }
+        .pt small { color: var(--redup); font-weight: 400; margin-left: 3px; }
+        .pt-menu { position: relative; display: inline-block; }
+        .pt-edit { display: inline-flex; padding: 4px; border-radius: 6px; color: var(--redup); cursor: pointer; }
+        .pt-edit:hover, .pt-edit:focus-visible { color: #f59e0b; }
+        .pt-pilihan { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 140px; padding: 4px; text-align: left; background: var(--latar); border: 1px solid var(--garis); border-radius: 8px; box-shadow: 0 8px 20px rgb(0 0 0 / .3); }
+        .pt-pilihan a, .pt-borongan { display: block; width: 100%; padding: 6px 8px; border-radius: 5px; text-align: left; white-space: nowrap; }
+        .pt-borongan { font-weight: 700; border-bottom: 1px solid var(--garis); cursor: pointer; }
+        .pt-pilihan a:hover, .pt-pilihan a:focus-visible, .pt-borongan:hover { background: var(--zebra); color: #f59e0b; }
+        .pt-kosong { padding: 40px; text-align: center; color: var(--redup); }
+    </style>
+
+    <div class="pt">
+        <div class="pt-bar">
+            <input type="search" class="pt-input" wire:model.live.debounce.300ms="search" placeholder="Cari mesin, ukuran, jenis kayu..." aria-label="Cari target" style="width: 260px">
+
+            @if ($this->grades->isNotEmpty())
+                <span style="margin-left: auto; font-size: 12px; color: var(--redup)">Grade:</span>
+                <button type="button" wire:click="pilihGrade('')" @class(['pt-btn', 'aktif' => $grade === ''])>Semua</button>
+                @foreach ($this->grades as $g)
+                    <button type="button" wire:key="grade-{{ $g }}" wire:click="pilihGrade(@js($g))" @class(['pt-btn', 'aktif' => $grade === $g])>{{ $g }}</button>
                 @endforeach
-            </select>
+            @endif
         </div>
 
-        {{-- Search Input --}}
-        <div class="relative w-64">
-            <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                <x-heroicon-m-magnifying-glass class="w-4 h-4 text-gray-400" />
-            </div>
-            <input type="text" wire:model.live.debounce.300ms="search" class="bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-gray-900 dark:text-white text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-10 p-2 transition-colors" placeholder="Cari mesin, ukuran, jenis kayu...">
-        </div>
-    </div>
+        <nav class="pt-bar" style="margin-top: 8px" aria-label="Divisi" x-data="{ cari: '' }">
+            <input type="search" class="pt-input" x-model="cari" placeholder="Cari divisi..." aria-label="Cari divisi" style="width: 150px">
+            <button type="button" wire:click="pilihMesin('')" @class(['pt-btn', 'aktif' => $mesin_id == ''])>Semua</button>
+            @foreach ($this->mesins as $m)
+                <button type="button"
+                    wire:key="mesin-{{ $m->id }}"
+                    wire:click="pilihMesin({{ $m->id }})"
+                    x-show="@js(mb_strtolower($m->nama_mesin)).includes(cari.toLowerCase())"
+                    @class(['pt-btn', 'aktif' => $mesin_id == $m->id])>
+                    {{ $m->nama_mesin }} <span style="font-weight: 400">{{ $m->total_target }}</span>
+                </button>
+            @endforeach
+        </nav>
 
-    {{-- Grouped by Mesin --}}
-    <div class="space-y-6">
-        @forelse($this->targets as $namaMesin => $groupedTargets)
-            <div x-data="{ open: true }" class="bg-white dark:bg-gray-900 rounded-xl shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 overflow-hidden">
-                {{-- Group Header --}}
-                <div @click="open = !open" class="flex items-center justify-between px-5 py-3.5 bg-gray-50/75 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/5 cursor-pointer select-none hover:bg-gray-100/70 dark:hover:bg-white/[0.05] transition-colors">
-                    <div class="flex items-center gap-3">
-                        <div class="p-1.5 rounded-lg bg-primary-50 dark:bg-primary-950/40 text-primary-600 dark:text-primary-400">
-                            <x-heroicon-m-cog-6-tooth class="w-5 h-5" />
-                        </div>
-                        <div>
-                            <h2 class="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                                {{ $namaMesin }}
-                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
-                                    {{ $groupedTargets->count() }} Target
-                                </span>
-                            </h2>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-2 text-gray-400">
-                        <span class="text-xs font-medium hidden sm:inline" x-text="open ? 'Sembunyikan' : 'Tampilkan'"></span>
-                        <x-heroicon-m-chevron-down class="w-5 h-5 transform transition-transform duration-200" ::class="open ? 'rotate-180' : ''" />
-                    </div>
-                </div>
-
-                {{-- Table Inside Group --}}
-                <div x-show="open" x-collapse>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-sm text-gray-600 dark:text-gray-300 divide-y divide-gray-200 dark:divide-white/5">
-                            <thead class="bg-gray-50/50 dark:bg-white/[0.02] text-xs uppercase font-semibold text-gray-500 dark:text-gray-400">
-                                <tr>
-                                    <th scope="col" class="px-5 py-3">Ukuran (P x L x T)</th>
-                                    <th scope="col" class="px-5 py-3">Jenis Kayu</th>
-                                    <th scope="col" class="px-5 py-3 text-center">Grade / KW</th>
-                                    <th scope="col" class="px-5 py-3 text-right">Target</th>
-                                    <th scope="col" class="px-5 py-3 text-center">Pekerja</th>
-                                    <th scope="col" class="px-5 py-3 text-center">Jam Kerja</th>
-                                    <th scope="col" class="px-5 py-3 text-center w-16">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100 dark:divide-white/5 bg-white dark:bg-gray-900">
-                                @foreach($groupedTargets as $record)
-                                    @php
-                                        $ukuran = $record->ukuranModel?->dimensi ?? '-';
-                                        $kayu = $record->jenisKayu?->nama_kayu ?? $record->jenisKayu?->kode_kayu ?? '-';
-                                        $grade = $record->grade ? 'KW ' . $record->grade : '-';
-                                        $target = rtrim(rtrim(number_format($record->target, 4, ',', '.'), '0'), ',');
-                                        if (str_ends_with($target, ',')) $target = rtrim($target, ',');
-                                    @endphp
-                                    <tr class="hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors">
-                                        <td class="px-5 py-3 font-bold text-gray-900 dark:text-gray-100 whitespace-nowrap">
-                                            <span class="bg-gray-100 dark:bg-white/5 px-2 py-0.5 rounded border border-gray-200 dark:border-white/10 font-mono text-xs">
-                                                {{ $ukuran }}
-                                            </span>
-                                        </td>
-                                        <td class="px-5 py-3 font-medium text-gray-800 dark:text-gray-200 whitespace-nowrap">
-                                            {{ $kayu }}
-                                        </td>
-                                        <td class="px-5 py-3 text-center whitespace-nowrap">
-                                            @if($record->grade)
-                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-info-50 dark:bg-info-950/40 text-info-700 dark:text-info-400 border border-info-200 dark:border-info-800/40">
-                                                    {{ $grade }}
-                                                </span>
-                                            @else
-                                                <span class="text-gray-400">-</span>
-                                            @endif
-                                        </td>
-                                        <td class="px-5 py-3 text-right whitespace-nowrap">
-                                            <span class="text-base font-bold text-success-600 dark:text-success-400">
-                                                {{ $target }}
-                                            </span>
-                                        </td>
-                                        <td class="px-5 py-3 text-center whitespace-nowrap font-medium text-gray-700 dark:text-gray-300">
-                                            <div class="inline-flex items-center gap-1">
-                                                <x-heroicon-m-users class="w-4 h-4 text-gray-400" />
-                                                <span>{{ $record->orang ?? 0 }} Org</span>
-                                            </div>
-                                        </td>
-                                        <td class="px-5 py-3 text-center whitespace-nowrap font-medium text-gray-700 dark:text-gray-300">
-                                            <div class="inline-flex items-center gap-1">
-                                                <x-heroicon-m-clock class="w-4 h-4 text-gray-400" />
-                                                <span>{{ $record->jam ?? 0 }} Jam</span>
-                                            </div>
-                                        </td>
-                                        <td class="px-5 py-3 text-center whitespace-nowrap">
-                                            <a href="{{ route('filament.admin.resources.targets.edit', ['record' => $record]) }}" class="inline-flex items-center justify-center p-1 rounded-lg text-gray-400 hover:text-primary-600 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors" title="Edit Target">
-                                                <x-heroicon-m-pencil-square class="w-4 h-4" />
-                                            </a>
-                                        </td>
+        @forelse ($this->targets as $mesin)
+            <section class="pt-kartu" wire:key="kartu-{{ $mesin['nama'] }}">
+                <h2 class="pt-judul">
+                    {{ $mesin['nama'] }}
+                    <span>{{ $mesin['total'] }} target, {{ $mesin['baris']->count() }} baris</span>
+                </h2>
+                <div class="pt-kolom">
+                    @foreach ($mesin['baris']->chunk($mesin['baris']->count() > 12 ? (int) ceil($mesin['baris']->count() / 2) : 12) as $potongan)
+                        <div class="pt-gulir">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>UKURAN</th>
+                                        <th>GRADE</th>
+                                        <th>JENIS KAYU</th>
+                                        <th class="kanan">TARGET</th>
+                                        <th class="kanan">ORG</th>
+                                        <th class="kanan">JAM</th>
+                                        <th class="kanan">AKSI</th>
                                     </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody>
+                                    @foreach ($potongan as $b)
+                                        <tr wire:key="baris-{{ $b['key'] }}">
+                                            <td class="pt-ukuran">{{ $b['ukuran'] }}</td>
+                                            <td class="pt-grade">
+                                                {{ $b['grade'] ?: '-' }}
+                                                @if ($b['shift']) <small>{{ $b['shift'] }}</small> @endif
+                                            </td>
+                                            <td>
+                                                @foreach ($b['kayu'] as $k)
+                                                    <a class="pt-kayu" href="{{ route('filament.admin.resources.targets.edit', ['record' => $k['id']]) }}" title="Ubah target {{ $k['nama'] }}">{{ $k['nama'] }}</a>
+                                                @endforeach
+                                                @if ($b['status'] === 'disetujui') <small>✓ disetujui</small> @endif
+                                            </td>
+                                            <td class="kanan">
+                                                <span class="pt-target">{{ $b['target'] }}</span>
+                                                @if ($b['tipe'] === 'lembar') <small>lbr</small> @endif
+                                            </td>
+                                            <td class="kanan">{{ $b['orang'] }}</td>
+                                            <td class="kanan">{{ $b['jam'] }}</td>
+                                            <td class="kanan">
+                                                @if ($b['kayu']->count() === 1)
+                                                    <a class="pt-edit" href="{{ route('filament.admin.resources.targets.edit', ['record' => $b['kayu'][0]['id']]) }}" title="Edit target" aria-label="Edit target">
+                                                        <x-heroicon-m-pencil-square style="width: 16px; height: 16px" />
+                                                    </a>
+                                                @else
+                                                    <div class="pt-menu" x-data="{ buka: false }" @click.outside="buka = false" @keydown.escape="buka = false">
+                                                        <button type="button" class="pt-edit" @click="buka = !buka" :aria-expanded="buka" title="Edit target" aria-label="Edit target">
+                                                            <x-heroicon-m-pencil-square style="width: 16px; height: 16px" />
+                                                        </button>
+                                                        <div class="pt-pilihan" x-show="buka" x-cloak>
+                                                            <button type="button" class="pt-borongan" @click="buka = false" wire:click="mountAction('editBorongan', { ids: @js($b['kayu']->pluck('id')) })">Edit borongan</button>
+                                                            @foreach ($b['kayu'] as $k)
+                                                                <a href="{{ route('filament.admin.resources.targets.edit', ['record' => $k['id']]) }}">Edit {{ $k['nama'] }}</a>
+                                                            @endforeach
+                                                        </div>
+                                                    </div>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endforeach
                 </div>
-            </div>
+            </section>
         @empty
-            <div class="py-12 flex flex-col items-center justify-center text-gray-400 bg-white dark:bg-gray-900 rounded-xl ring-1 ring-gray-950/5 dark:ring-white/10">
-                <x-heroicon-o-x-circle class="w-12 h-12 mb-3 text-gray-300 dark:text-gray-600" />
-                <p class="text-sm font-medium">Tidak ada target yang sesuai kriteria pencarian.</p>
-            </div>
+            <div class="pt-kartu pt-kosong">Tidak ada target yang sesuai kriteria pencarian.</div>
         @endforelse
     </div>
 </x-filament-panels::page>
