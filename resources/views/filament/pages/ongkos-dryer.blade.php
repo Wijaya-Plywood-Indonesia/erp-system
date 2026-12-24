@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @include('filament.pages.partials.ongkos-style')
     @php
         $rp  = fn ($v) => $v === null ? '-' : number_format($v, 0, ',', '.');
         $dec = fn ($v, $d = 2) => $v === null ? '-' : number_format($v, $d, ',', '.');
@@ -68,7 +69,7 @@
                         @php
                             $b = $day[$shift];
                             $baris = max(count($b['rows']), 1);
-                            $zebra = $loop->odd ? 'bg-white dark:bg-zinc-950' : 'bg-zinc-50 dark:bg-zinc-900/60';
+                            $zebra = $loop->odd ? 'og-odd' : 'og-zebra';
                         @endphp
                         @foreach ($b['rows'] ?: [null] as $n => $r)
                             <tr class="{{ $zebra }} {{ $n === 0 ? 'border-t-2 border-zinc-300 dark:border-zinc-700' : '' }}">
@@ -86,7 +87,7 @@
                                     @foreach ([1,2,3,4] as $k)
                                         <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right">{{ $r['kw'][$k] ? $rp($r['kw'][$k]) : '' }}</td>
                                     @endforeach
-                                    <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right {{ ($r['af'] ?? 0) > 0 ? 'bg-sky-100 dark:bg-sky-900/40 font-medium' : '' }}">{{ ($r['af'] ?? 0) > 0 ? $rp($r['af']) : '' }}</td>
+                                    <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right {{ ($r['af'] ?? 0) > 0 ? 'og-af font-medium' : '' }}">{{ ($r['af'] ?? 0) > 0 ? $rp($r['af']) : '' }}</td>
                                     <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right font-medium">{{ $rp($r['byk']) }}</td>
                                     <td class="px-2 py-1 border border-zinc-200 dark:border-zinc-800 text-right">{{ $dec($r['m3'], 4) }}</td>
                                 @else

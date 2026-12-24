@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @include('filament.pages.partials.ongkos-style')
     @php
         $rp  = fn ($v) => $v === null ? '-' : number_format($v, 0, ',', '.');
         $dec = fn ($v, $d = 2) => $v === null ? '-' : number_format($v, $d, ',', '.');
@@ -67,10 +68,10 @@
                         <th class="{{ $cell }}">byk</th>
                         <th class="{{ $cell }}">jenis</th>
                         <th class="{{ $cell }}">kubikasi</th>
-                        <th class="{{ $cell }} bg-yellow-300 text-zinc-900">ongkos tnp bhn</th>
-                        <th class="{{ $cell }} bg-yellow-300 text-zinc-900">ongkos dg bhn</th>
-                        <th class="{{ $cell }} bg-yellow-300 text-zinc-900">HARGA/M3 DENGAN PKJ</th>
-                        <th class="{{ $cell }} bg-yellow-300 text-zinc-900">HARGA/LB DENGAN PKJ</th>
+                        <th class="{{ $cell }} og-yellow-head">ongkos tnp bhn</th>
+                        <th class="{{ $cell }} og-yellow-head">ongkos dg bhn</th>
+                        <th class="{{ $cell }} og-yellow-head">HARGA/M3 DENGAN PKJ</th>
+                        <th class="{{ $cell }} og-yellow-head">HARGA/LB DENGAN PKJ</th>
                     </tr>
                 </thead>
 
@@ -93,27 +94,27 @@
                                     15 => $b['total_bahan'], 16 => $b['penyusutan'], 17 => $b['bulanan'], 18 => $b['pekerja'],
                                     19 => $b['total_lain'], 20 => $b['total'], default => $tot,
                                 };
-                                $rowBg = $i >= 15 ? 'bg-orange-100 dark:bg-orange-950/40 font-semibold' : '';
+                                $rowBg = $i >= 15 ? 'og-total font-semibold' : '';
                                 $r = $i < 20 ? ($b['rows'][$i] ?? null) : null;
                             @endphp
-                            <tr class="{{ $i === 20 ? 'bg-yellow-200 dark:bg-yellow-900/50 font-bold' : '' }}">
+                            <tr class="{{ $i === 20 ? 'og-yellow-strong font-bold' : '' }}">
                                 @if ($i === 0)
-                                    <td rowspan="21" class="{{ $cell }} text-center font-semibold align-middle bg-sky-100 dark:bg-sky-950/40">
+                                    <td rowspan="21" class="{{ $cell }} text-center font-semibold align-middle og-input">
                                         {{ \Carbon\Carbon::parse($day['tanggal'])->format('d/m/Y') }}
                                     </td>
                                 @endif
 
                                 <td class="{{ $cell }} {{ $rowBg }} {{ $isHeaderDempul ? 'font-bold' : '' }}">{{ $label }}</td>
-                                <td class="{{ $cell }} text-right {{ $rowBg }} {{ $isBahan ? 'bg-sky-100 dark:bg-sky-950/40' : '' }}">{{ $banyak ? $dec($banyak, ($banyak == floor($banyak) ? 0 : 2)) : '' }}</td>
+                                <td class="{{ $cell }} text-right {{ $rowBg }} {{ $isBahan ? 'og-input' : '' }}">{{ $banyak ? $dec($banyak, ($banyak == floor($banyak) ? 0 : 2)) : '' }}</td>
                                 <td class="{{ $cell }} text-right text-red-600 {{ $rowBg }}">{{ $harga !== null && $i !== 15 && $i < 19 ? ($i >= 16 ? $rp($harga) : $dec($harga, ($harga == floor($harga) ? 0 : 3))) : '' }}</td>
                                 <td class="{{ $cell }} text-right {{ $rowBg }}">{{ $total ? $rp($total) : ($i >= 15 ? $rp($total) : '') }}</td>
 
                                 @if ($i < 20)
-                                    <td class="{{ $cell }} text-center bg-sky-100 dark:bg-sky-950/40">{{ $r ? $r['p'] + 0 : '' }}</td>
-                                    <td class="{{ $cell }} text-center bg-sky-100 dark:bg-sky-950/40">{{ $r ? $r['l'] + 0 : '' }}</td>
-                                    <td class="{{ $cell }} text-center bg-sky-100 dark:bg-sky-950/40">{{ $r ? $r['t'] + 0 : '' }}</td>
-                                    <td class="{{ $cell }} text-right bg-sky-100 dark:bg-sky-950/40">{{ $r ? $rp($r['byk']) : '' }}</td>
-                                    <td class="{{ $cell }} bg-sky-100 dark:bg-sky-950/40">{{ $r['jenis'] ?? '' }}</td>
+                                    <td class="{{ $cell }} text-center og-input">{{ $r ? $r['p'] + 0 : '' }}</td>
+                                    <td class="{{ $cell }} text-center og-input">{{ $r ? $r['l'] + 0 : '' }}</td>
+                                    <td class="{{ $cell }} text-center og-input">{{ $r ? $r['t'] + 0 : '' }}</td>
+                                    <td class="{{ $cell }} text-right og-input">{{ $r ? $rp($r['byk']) : '' }}</td>
+                                    <td class="{{ $cell }} og-input">{{ $r['jenis'] ?? '' }}</td>
                                     <td class="{{ $cell }} text-right">{{ $r ? $dec($r['m3'], 4) : '' }}</td>
                                 @else
                                     <td class="{{ $cell }}"></td><td class="{{ $cell }}"></td><td class="{{ $cell }}"></td>
@@ -123,10 +124,10 @@
                                 @endif
 
                                 @if ($i === 0)
-                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle bg-yellow-100 dark:bg-yellow-900/30">{{ $rp($b['ongkos_tnp_bahan']) }}</td>
-                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle bg-yellow-100 dark:bg-yellow-900/30">{{ $rp($b['ongkos_dg_bahan']) }}</td>
-                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle bg-yellow-100 dark:bg-yellow-900/30 text-primary-600">{{ $rp($b['harga_per_m3']) }}</td>
-                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle bg-yellow-100 dark:bg-yellow-900/30">{{ $rp($b['harga_per_lb']) }}</td>
+                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle og-yellow">{{ $rp($b['ongkos_tnp_bahan']) }}</td>
+                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle og-yellow">{{ $rp($b['ongkos_dg_bahan']) }}</td>
+                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle og-yellow text-primary-600">{{ $rp($b['harga_per_m3']) }}</td>
+                                    <td rowspan="20" class="{{ $cell }} text-center font-bold align-middle og-yellow">{{ $rp($b['harga_per_lb']) }}</td>
                                 @elseif ($i === 20)
                                     <td class="{{ $cell }}"></td><td class="{{ $cell }}"></td><td class="{{ $cell }}"></td><td class="{{ $cell }}"></td>
                                 @endif
@@ -171,7 +172,7 @@
                 </thead>
                 <tbody>
                     @foreach ($laporan['harga_info'] as $nama => $info)
-                        <tr class="{{ $loop->odd ? '' : 'bg-zinc-50 dark:bg-zinc-900/60' }}">
+                        <tr class="{{ $loop->odd ? '' : 'og-zebra' }}">
                             <td class="px-3 py-1 border border-zinc-200 dark:border-zinc-800">{{ $nama }}</td>
                             <td class="px-3 py-1 border border-zinc-200 dark:border-zinc-800 text-right font-medium">{{ $dec($info['harga'], $info['harga'] == floor($info['harga']) ? 0 : 3) }}</td>
                             <td class="px-3 py-1 border border-zinc-200 dark:border-zinc-800 text-center">

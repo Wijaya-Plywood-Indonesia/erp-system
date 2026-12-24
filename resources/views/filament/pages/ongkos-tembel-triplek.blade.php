@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @include('filament.pages.partials.ongkos-style')
     @php
         $rp = fn ($v, $d = 0) => $v === null ? '-' : number_format($v, $d, ',', '.');
         $s = $laporan['summary'] ?? null;
@@ -56,7 +57,7 @@
                             <td class="{{ $c }} text-right">{{ $r ? $rp($r['m3'], 4) : '' }}</td>
                             @if ($i === 0)
                                 @foreach (['tnp_bahan', 'dg_bahan', 'per_m3', 'per_lb'] as $k)
-                                    <td rowspan="{{ $n }}" class="{{ $c }} text-center font-bold bg-yellow-100 dark:bg-yellow-900/30">{{ $rp($b[$k]) }}</td>
+                                    <td rowspan="{{ $n }}" class="{{ $c }} text-center font-bold og-yellow">{{ $rp($b[$k]) }}</td>
                                 @endforeach
                                 <td rowspan="{{ $n + 1 }}" class="px-2 py-1 border border-zinc-300 dark:border-zinc-700 align-top" style="min-width:240px;">
                                     @foreach ($b['pegawai'] as $p)
@@ -72,7 +73,7 @@
                             @endif
                         </tr>
                     @endfor
-                    <tr class="bg-yellow-200 dark:bg-yellow-900/50 font-bold">
+                    <tr class="og-yellow-strong font-bold">
                         <td colspan="3" class="{{ $c }}">TOTAL :</td>
                         <td class="{{ $c }} text-right">{{ $rp($b['total']) }}</td>
                         <td colspan="3" class="{{ $c }}"></td>
