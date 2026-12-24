@@ -48,6 +48,7 @@ class HppVeneerKeringPage extends Page
     public string $filterProduksi  = '';     // '' = semua, 'dryer' = Press Dryer, 'kedi' = Kedi
     public string $filterTanggalMulai = '';
     public string $filterTanggalSelesai = '';
+    public bool   $tampilHppStok   = false; // tabel "HPP stok per tanggal" (semua ukuran)
     public bool   $tampilNilaiStok = false;  // kolom Nilai Stok disembunyikan secara bawaan
 
     /**
@@ -402,6 +403,101 @@ class HppVeneerKeringPage extends Page
             ->take(30)
             ->values()
             ->all();
+    }
+
+    // ── HPP stok per tanggal ───────────────────────────────────
+
+    public function toggleHppStok(): void
+    {
+        $this->tampilHppStok = ! $this->tampilHppStok;
+    }
+
+    /** Tanggal acuan: akhir rentang tanggal, atau akhir bulan yang dipilih; kosong = posisi terbaru. */
+    protected function tanggalAcuanStok(): ?string
+    {
+        if ($this->filterTanggalSelesai) {
+            return $this->filterTanggalSelesai;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}$/', $this->filterBulan)) {
+            return \Carbon\Carbon::createFromFormat('Y-m-d', $this->filterBulan.'-01')->endOfMonth()->toDateString();
+        }
+
+        return null;
+    }
+
+    /**
+     * HPP Average TERAKHIR tiap produk (jenis kayu + ukuran + KW) sampai tanggal acuan,
+     * walau produk itu tidak dikerjakan di rentang tanggal yang sedang dilihat.
+     * Filter jenis kayu, ukuran, dan KW tetap berlaku; filter tanggal mulai, bulan, dan jenis produksi tidak.
+     */
+    public function getHppStokPerTanggalProperty(): array
+    {
+        // Pop-up hanya dibuka lewat tombol. "saran" = ukuran sudah lengkap tapi tidak ada produksinya di periode ini.
+        if (! $this->tampilHppStok) {
+            $r = $this->hppRingkas;
+
+            return ['aktif' => false, 'saran' => $r['lengkap'] && ! $r['data'], 'tanggal' => null, 'baris' => []];
+        }
+
+        $acuan = $this->tanggalAcuanStok();
+
+        $base = StokVeneerKering::query()
+            ->when($acuan, fn ($q) => $q->whereDate('tanggal_transaksi', '<=', $acuan))
+            ->when($this->filterJenisKayu, fn ($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
+            ->when($this->filterPanjang, fn ($q) => $q->whereHas('ukuran', fn ($u) => $u->where('panjang', $this->filterPanjang)))
+            ->when($this->filterLebar, fn ($q) => $q->whereHas('ukuran', fn ($u) => $u->where('lebar', $this->filterLebar)))
+            ->when($this->filterTebal, fn ($q) => $q->whereHas('ukuran', fn ($u) => $u->where('tebal', $this->filterTebal)))
+            ->when($this->filterKwPilih !== '', fn ($q) => $q->where('kw', $this->filterKwPilih))
+            ->when(trim($this->filterKw) !== '', fn ($q) => $this->flexibleSearch($q, $this->filterKw, $this->logSearchConfig()))
+            ->reorder()
+            ->selectRaw('
+                id, id_jenis_kayu, id_ukuran, kw, tanggal_transaksi, hpp_average,
+                stok_lembar_sesudah, stok_m3_sesudah,
+                ROW_NUMBER() OVER (
+                    PARTITION BY id_jenis_kayu, id_ukuran, kw
+                    ORDER BY tanggal_transaksi DESC, id DESC
+                ) AS rn
+            ');
+
+        $rows = \Illuminate\Support\Facades\DB::query()
+            ->fromSub($base, 't')
+            ->where('rn', 1)
+            ->get();
+
+        $nama   = JenisKayu::pluck('nama_kayu', 'id');
+        $ukuran = Ukuran::whereIn('id', $rows->pluck('id_ukuran')->unique())->get()->keyBy('id');
+
+        $baris = $rows
+            ->map(function ($x) use ($nama, $ukuran) {
+                $u = $ukuran[$x->id_ukuran] ?? null;
+
+                return [
+                    'jenis_id' => (string) $x->id_jenis_kayu,
+                    'jenis'    => $nama[$x->id_jenis_kayu] ?? '-',
+                    'panjang'  => $u ? (string) $u->panjang : '',
+                    'lebar'    => $u ? (string) $u->lebar : '',
+                    'tebal'    => $u ? (string) $u->tebal : '',
+                    'ukuran'   => $u ? (float) $u->panjang.'×'.(float) $u->lebar.'×'.(float) $u->tebal : '-',
+                    'kw'       => (string) $x->kw,
+                    'stok_m3'  => (float) $x->stok_m3_sesudah,
+                    'stok_lbr' => (int) $x->stok_lembar_sesudah,
+                    'hpp'      => (float) $x->hpp_average,
+                    'terakhir' => Carbon::parse($x->tanggal_transaksi)->format('d/m/Y'),
+                    '_urut'    => sprintf('%05d|%09.2f|%09.2f|%09.2f|%s', $x->id_jenis_kayu, $u->panjang ?? 0, $u->lebar ?? 0, $u->tebal ?? 0, $x->kw),
+                ];
+            })
+            ->sortBy('_urut')
+            ->map(fn ($b) => array_diff_key($b, ['_urut' => 1]))
+            ->values()
+            ->all();
+
+        return [
+            'aktif'   => true,
+            'saran'   => false,
+            'tanggal' => $acuan ? Carbon::parse($acuan)->format('d/m/Y') : 'posisi terbaru',
+            'baris'   => $baris,
+        ];
     }
 
     protected function logSearchConfig(): array
