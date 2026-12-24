@@ -21,6 +21,7 @@ use UnitEnum;
 class PurchaseOrderResource extends Resource
 {
     protected static ?string $model = PurchaseOrder::class;
+    protected static bool $shouldRegisterNavigation = false;
     protected static string|UnitEnum|null $navigationGroup = 'Pengajuan';
 
     protected static ?string $recordTitleAttribute = 'no';
