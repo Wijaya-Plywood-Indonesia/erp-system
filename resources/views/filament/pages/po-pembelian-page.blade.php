@@ -538,7 +538,7 @@
                 <a :href="cur?.nota_url" target="_blank" class="po-btn on">Cetak nota</a>
             </div>
             <div class="po-box">
-                <h2 style="text-align:center;margin:0">PT Wijaya Plywood Industri</h2>
+                <h2 style="text-align:center;margin:0" x-text="({ WJY: 'PO WJY', WHN: 'PT Wahana Plywood Indah', WPINDUS: 'PT Wijaya Plywood Industri', 'P.EDY': 'Eddy Angkawijaya' }[cur?.kode_unit] || 'PT Wijaya Plywood Industri')"></h2>
                 <h3 style="text-align:center;margin:4px 0 14px">PURCHASE ORDER</h3>
                 <p>No: <span x-text="cur?.no_po"></span><br>Kepada: <b x-text="cur?.nama_supplier"></b></p>
                 <table class="po-tbl" style="margin-top:10px">
