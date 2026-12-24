@@ -137,10 +137,14 @@ class OngkosGabunganExport
             }
             $page->muatData();
             $response = $page->exportToExcel();
-            session()->forget('filament.notifications'); // notifikasi per menu tidak perlu
+            // Ambil alasan dari notifikasi menu (mis. "Template Excel tidak ditemukan") sebelum dibuang
+            $alasan = collect(session()->get('filament.notifications', []))
+                ->map(fn ($n) => trim(($n['title'] ?? '') . (filled($n['body'] ?? null) ? ': ' . $n['body'] : '')))
+                ->filter()->unique()->implode(' | ');
+            session()->forget('filament.notifications');
 
             if (! $response) {
-                $this->catatan[] = "$label: tidak ada data atau gagal dibuat";
+                $this->catatan[] = "$label: " . ($alasan ?: 'tidak ada data atau gagal dibuat');
 
                 return false;
             }

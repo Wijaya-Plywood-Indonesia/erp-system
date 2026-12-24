@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @include('filament.pages.partials.ongkos-style')
     @php
         $rp  = fn ($v) => $v === null ? '-' : number_format($v, 0, ',', '.');
         $dec = fn ($v, $d = 2) => $v === null ? '-' : number_format($v, $d, ',', '.');
@@ -65,7 +66,7 @@
                         @php
                             $b = $day[$sisi];
                             $baris = max(count($b['rows']), 1);
-                            $zebra = $loop->odd ? 'bg-white dark:bg-zinc-950' : 'bg-zinc-50 dark:bg-zinc-900/60';
+                            $zebra = $loop->odd ? 'og-odd' : 'og-zebra';
                         @endphp
                         @foreach ($b['rows'] ?: [null] as $n => $r)
                             <tr class="{{ $zebra }} {{ $n === 0 ? 'border-t-2 border-zinc-300 dark:border-zinc-700' : '' }}">
@@ -84,12 +85,12 @@
                                     <td class="{{ $cell }} text-center">{{ $r['t'] + 0 }}</td>
                                     <td class="{{ $cell }} text-center uppercase">{{ $r['jenis'] }}</td>
                                     @foreach ([1,2,3,4,5] as $k)
-                                        <td class="{{ $cell }} text-right {{ $k === 5 && ! empty($r['kw_lain']) ? 'bg-amber-100 dark:bg-amber-900/40' : '' }}"
+                                        <td class="{{ $cell }} text-right {{ $k === 5 && ! empty($r['kw_lain']) ? 'og-warn' : '' }}"
                                             @if ($k === 5 && ! empty($r['kw_lain'])) title="KW asli: {{ implode(', ', $r['kw_lain']) }}" @endif>
                                             {{ $r['kw'][$k] ? $rp($r['kw'][$k]) : '' }}
                                         </td>
                                     @endforeach
-                                    <td class="{{ $cell }} text-right {{ ($r['af'] ?? 0) > 0 ? 'bg-sky-100 dark:bg-sky-900/40 font-medium' : '' }}">{{ ($r['af'] ?? 0) > 0 ? $rp($r['af']) : '' }}</td>
+                                    <td class="{{ $cell }} text-right {{ ($r['af'] ?? 0) > 0 ? 'og-af font-medium' : '' }}">{{ ($r['af'] ?? 0) > 0 ? $rp($r['af']) : '' }}</td>
                                     <td class="{{ $cell }} text-right font-medium">{{ $rp($r['byk']) }}</td>
                                     <td class="{{ $cell }} text-right">{{ $dec($r['m3'], 4) }}</td>
                                 @else
