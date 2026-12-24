@@ -169,3 +169,14 @@ Route::get('/internal/supplier-detail/{id}', function ($id) {
 })->middleware(['web', 'auth'])->name('internal.supplier-detail');
 
 require __DIR__.'/bkbm_web.php';
+
+Route::middleware('auth')->group(function () {
+    Route::get('/po-pembelian', [\App\Http\Controllers\PoPembelianController::class, 'index'])
+        ->name('po-pembelian.index');
+    Route::post('/po-pembelian', [\App\Http\Controllers\PoPembelianController::class, 'store'])
+        ->name('po-pembelian.store');
+    Route::delete('/po-pembelian/{poPembelian}', [\App\Http\Controllers\PoPembelianController::class, 'destroy'])
+        ->name('po-pembelian.destroy');
+    Route::get('/po-pembelian/{poPembelian}/nota', [\App\Http\Controllers\PoPembelianController::class, 'nota'])
+        ->name('po-pembelian.nota');
+});
