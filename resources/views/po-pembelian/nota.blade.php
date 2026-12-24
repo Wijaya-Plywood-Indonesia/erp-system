@@ -209,9 +209,13 @@
             Malang, {{ $tglIndo }}<br>
             Mengetahui<br>
             @php
-                $ttdPath = $unit !== 'P.EDY' && $po->creator?->tanda_tangan
-                    ? storage_path('app/public/' . $po->creator->tanda_tangan)
-                    : null;
+                if ($unit === 'P.EDY') {
+                    $ttdPath = public_path('images/ttd-pak-eddy.jpg');
+                } else {
+                    $ttdPath = $po->creator?->tanda_tangan
+                        ? storage_path('app/public/' . $po->creator->tanda_tangan)
+                        : null;
+                }
             @endphp
             @if($ttdPath && file_exists($ttdPath))
                 <img src="data:image/{{ pathinfo($ttdPath, PATHINFO_EXTENSION) }};base64,{{ base64_encode(file_get_contents($ttdPath)) }}" alt="TTD" style="max-height:58px;margin:4px auto;display:block;">
