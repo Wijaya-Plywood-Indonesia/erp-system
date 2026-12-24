@@ -80,28 +80,31 @@
         <table class="g">
             <thead>
                 <tr>
-                    <th>Tanggal</th>
+                    <th style="width:40px">No</th>
                     <th>Nama Barang</th>
-                    <th>QTY</th>
-                    <th>Satuan</th>
-                    <th>Harga</th>
-                    <th>Jumlah</th>
+                    <th style="width:60px">QTY</th>
+                    <th style="width:70px">Satuan</th>
+                    <th style="width:100px">Harga</th>
+                    <th style="width:110px">Jumlah</th>
+                    <th style="width:160px">Ket</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach($po->items as $item)
+                @foreach($po->items as $idx => $item)
                     <tr>
-                        <td>{{ $tglSlash }}</td>
+                        <td class="c">{{ $idx + 1 }}</td>
                         <td>{{ $item->nama_barang }}</td>
                         <td class="c">{{ number_format((float) $item->qty, 0, ',', '.') }}</td>
                         <td class="c">{{ $item->satuan }}</td>
                         <td class="num">{{ number_format((float) $item->harga, 0, ',', '.') }}</td>
                         <td class="num">{{ number_format((float) $item->total, 0, ',', '.') }}</td>
+                        <td>{{ $item->ket_item ?: '' }}</td>
                     </tr>
                 @endforeach
                 <tr>
                     <th colspan="5">Total</th>
                     <th class="num">{{ number_format($grand, 0, ',', '.') }}</th>
+                    <th></th>
                 </tr>
             </tbody>
         </table>
@@ -209,9 +212,13 @@
             Malang, {{ $tglIndo }}<br>
             Mengetahui<br>
             @php
-                $ttdPath = $unit !== 'P.EDY' && $po->creator?->tanda_tangan
-                    ? storage_path('app/public/' . $po->creator->tanda_tangan)
-                    : null;
+                if ($unit === 'P.EDY') {
+                    $ttdPath = public_path('images/ttd-pak-eddy.jpg');
+                } else {
+                    $ttdPath = $po->creator?->tanda_tangan
+                        ? storage_path('app/public/' . $po->creator->tanda_tangan)
+                        : null;
+                }
             @endphp
             @if($ttdPath && file_exists($ttdPath))
                 <img src="data:image/{{ pathinfo($ttdPath, PATHINFO_EXTENSION) }};base64,{{ base64_encode(file_get_contents($ttdPath)) }}" alt="TTD" style="max-height:58px;margin:4px auto;display:block;">
