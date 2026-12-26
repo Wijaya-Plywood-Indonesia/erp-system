@@ -2,183 +2,162 @@
 
 namespace App\Exports;
 
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Carbon\Carbon;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 
-class OngkosPekerja260Export implements FromCollection, WithMapping, WithStyles, ShouldAutoSize, WithColumnFormatting
+/**
+ * Tampilan mengikuti sheet "260" Excel akunting: satu blok per mesin (berdampingan),
+ * satu tanggal = minimal 3 baris ukuran, baris 3 = rata-rata, hitungan memakai rumus.
+ */
+class OngkosPekerja260Export implements FromArray, WithEvents
 {
-    protected $laporanOngkos;
+    private const HEADINGS = [
+        'Tanggal', 'p', 'l', 't', 'jenis', 'kw1', 'kw2', 'kw3', 'kw4', 'kw5', 'byk', 'm3', 'TTL PKJ', 'HARGA',
+        'Total solasi', 'Harga solasi', 'Solasi/m3', 'Solasi/lbr', 'ONGKOS PER M3', 'ONGKOS MESIN',
+        'ONGKOS PER M3+mesin+solasi', 'ONGKOS PER LB', 'Ket',
+    ];
 
-    public function __construct(array $laporanOngkos)
-    {
-        $this->laporanOngkos = $laporanOngkos;
+    private const WIDTHS = [9.5, 4.6, 4.6, 4.6, 5.5, 4.6, 5.1, 5, 4.6, 5.6, 7.8, 8.4, 6, 9.4, 7, 15.1, 8, 8, 10.5, 9.5, 11.9, 8.4, 90];
+
+    public function __construct(
+        protected array $laporanOngkos,
+        protected ?string $startDate = null,
+        protected ?string $endDate = null,
+    ) {
     }
 
-    public function collection()
+    public function array(): array
     {
-        $rows = collect();
-        $groupedLaporan = collect($this->laporanOngkos)->groupBy('kategori_mesin');
+        return [];
+    }
 
-        $standardHeadings = [
-            'TANGGAL',
-            'P',
-            'L',
-            'T',
-            'JENIS',
-            'KW1',
-            'KW2',
-            'KW3',
-            'KW4',
-            'KW5',
-            'BANYAK',
-            'M3',
-            'TOTAL PEKERJA',
-            'HARGA',
-            'TOTAL SOLASI',
-            'HARGA SOLASI',
-            'SOLASI/M3',
-            'SOLASI/LB',
-            'ONGKOS PER M3',
-            'ONGKOS MESIN',
-            'TOTAL PER M3+MESIN',
-            'ONGKOS PER LBR',
-            'KETERANGAN'
-        ];
+    public function registerEvents(): array
+    {
+        return [AfterSheet::class => fn (AfterSheet $event) => $this->tulis($event->sheet->getDelegate())];
+    }
 
-        foreach ($groupedLaporan as $kategori => $items) {
-            $rows->push(['KATEGORI: ' . strtoupper($kategori)]);
-            $rows->push($standardHeadings);
+    private function tulis(Worksheet $sheet): void
+    {
+        $data = collect($this->laporanOngkos);
+        $sheet->setTitle('260');
+        $sheet->getParent()->getDefaultStyle()->getFont()->setName('Times New Roman')->setSize(10);
 
-            foreach ($items as $row) {
-                $rows->push($row);
-            }
+        // Semua tanggal dalam bulan ditampilkan, termasuk yang tidak ada produksi
+        $awal = Carbon::parse($this->startDate ?? $data->min('tgl'))->startOfMonth();
+        $akhir = Carbon::parse($this->endDate ?? $data->max('tgl'))->endOfMonth();
 
-            // Grand Total (Hanya metrik fisik dan ongkos utama)
-            $rows->push([
-                'tanggal' => 'GRAND TOTAL',
-                'p' => null,
-                'l' => null,
-                't' => null,
-                'jenis' => null,
-                'kw1' => null,
-                'kw2' => null,
-                'kw3' => null,
-                'kw4' => null,
-                'kw5' => null,
-                'byk' => (int)$items->sum('byk') ?: 0,
-                'm3' => (float)round($items->sum('m3'), 4) ?: 0,
-                'ttl_pkj' => (int)$items->sum('ttl_pkj') ?: 0,
-                'harga' => null,
-                'total_solasi' => null,
-                'harga_solasi' => null,
-                'solasi_m3' => null,
-                'solasi_lb' => null,
-                'ongkos_per_m3' => (float)round($items->sum('ongkos_per_m3')) ?: 0,
-                'ongkos_mesin' => null,
-                'ongkos_m3_mesin' => (float)round($items->sum('ongkos_m3_mesin')) ?: 0,
-                'ongkos_per_lb' => (float)round($items->sum('ongkos_per_lb')) ?: 0,
-                'ket' => null
-            ]);
-            $rows->push([]);
+        // Spindless di kiri, Meranti di kanan
+        $blok = $data->groupBy('kategori_mesin')
+            ->sortBy(fn ($rows, $kategori) => str_contains($kategori, 'SPINDLESS') ? 0 : 1);
+
+        $offset = 0;
+        foreach ($blok as $kategori => $rows) {
+            $this->blok($sheet, $offset, (string) $kategori, $rows->groupBy('tgl'), $awal, $akhir);
+            $offset += count(self::HEADINGS) + 1;
         }
 
-        return $rows;
+        $sheet->freezePane('A4');
     }
 
-    public function map($row): array
+    private function blok(Worksheet $sheet, int $offset, string $kategori, $perTanggal, Carbon $awal, Carbon $akhir): void
     {
-        if (!isset($row['tanggal']) && !isset($row['ongkos_per_m3'])) {
-            return $row;
+        // $c['A'] = kolom A milik blok ini setelah digeser
+        $c = [];
+        foreach (range('A', 'W') as $i => $huruf) {
+            $c[$huruf] = Coordinate::stringFromColumnIndex($offset + $i + 1);
+            $sheet->getColumnDimension($c[$huruf])->setWidth(self::WIDTHS[$i]);
+            $sheet->setCellValue($c[$huruf] . '2', self::HEADINGS[$i]);
         }
 
-        return [
-            $row['tanggal'],
-            $row['p'] ?? 0,
-            $row['l'] ?? 0,
-            $row['t'] ?? 0,
-            strtoupper($row['jenis'] ?? ''),
-            (int)($row['kw1'] ?? 0),
-            (int)($row['kw2'] ?? 0),
-            (int)($row['kw3'] ?? 0),
-            (int)($row['kw4'] ?? 0),
-            (int)($row['kw5'] ?? 0),
-            (int)($row['byk'] ?? 0),
-            (float)round(($row['m3'] ?? 0), 4),
-            (int)($row['ttl_pkj'] ?? 0),
-            (float)round($row['harga'] ?? 0),
-            (int)round($row['total_solasi'] ?? 0),
-            (float)round($row['harga_solasi'] ?? 0),
-            (float)round($row['solasi_m3'] ?? 0),
-            (float)round($row['solasi_lbr'] ?? 0),
-            (float)round($row['ongkos_per_m3'] ?? 0),
-            (float)round($row['ongkos_mesin'] ?? 0),
-            (float)round($row['ongkos_m3_mesin'] ?? 0),
-            (float)round($row['ongkos_per_lb'] ?? 0),
-            $row['ket'] ?? '-'
-        ];
-    }
+        $mesin = ucwords(strtolower(str_replace('KUPASAN 260 - ', '', $kategori)));
+        $judul = 'KUPASAN 260 ' . $mesin . (str_contains($kategori, 'SPINDLESS') ? ' Pagi' : '');
+        $sheet->setCellValue("{$c['A']}1", $judul);
+        $sheet->mergeCells("{$c['A']}1:{$c['W']}1");
 
-    public function columnFormats(): array
-    {
-        return ['L' => '0.0000', 'N' => '#,##0', 'O' => '#,##0', 'P' => '#,##0', 'S' => '#,##0', 'U' => '#,##0', 'V' => '#,##0'];
-    }
+        $r = 4;
+        for ($tgl = $awal->copy(); $tgl->lte($akhir); $tgl->addDay()) {
+            $items = $perTanggal->get($tgl->format('Y-m-d'), collect())->values();
+            $z = $r + max(3, $items->count()) - 1;
 
-    public function styles(Worksheet $sheet)
-    {
-        $lastRow = $sheet->getHighestRow();
-        $currentDate = null;
-        $startRow = 0;
+            $sheet->setCellValue("{$c['A']}{$r}", Date::PHPToExcel($tgl));
 
-        // Kolom yang akan di-merge secara vertikal jika tanggal sama
-        $mergeCols = ['A', 'M', 'N', 'S', 'T', 'U', 'V', 'W'];
-
-        for ($i = 1; $i <= $lastRow; $i++) {
-            $cellValue = (string)$sheet->getCell('A' . $i)->getValue();
-
-            if (!empty($cellValue) && !in_array($cellValue, ['TANGGAL', 'GRAND TOTAL']) && !str_contains($cellValue, 'KATEGORI:')) {
-                if ($cellValue !== $currentDate) {
-                    if ($startRow !== 0 && ($i - 1) > $startRow) {
-                        foreach ($mergeCols as $col) {
-                            $sheet->mergeCells("{$col}{$startRow}:{$col}" . ($i - 1));
+            for ($i = $r; $i <= $z; $i++) {
+                if ($row = $items->get($i - $r)) {
+                    foreach (['B' => 'p', 'C' => 'l', 'D' => 't', 'E' => 'jenis', 'F' => 'kw1', 'G' => 'kw2', 'H' => 'kw3', 'I' => 'kw4', 'J' => 'kw5'] as $k => $key) {
+                        if ($row[$key] !== 0) {
+                            $sheet->setCellValue($c[$k] . $i, $row[$key]);
                         }
                     }
-                    $currentDate = $cellValue;
-                    $startRow = $i;
                 }
-            } else {
-                if ($startRow !== 0 && ($i - 1) > $startRow) {
-                    foreach ($mergeCols as $col) {
-                        $sheet->mergeCells("{$col}{$startRow}:{$col}" . ($i - 1));
-                    }
-                }
-                $startRow = 0;
-                $currentDate = null;
+                $sheet->setCellValue("{$c['K']}{$i}", "=SUM({$c['F']}{$i}:{$c['J']}{$i})");
+                $sheet->setCellValue("{$c['L']}{$i}", "={$c['B']}{$i}*{$c['C']}{$i}*{$c['D']}{$i}*{$c['K']}{$i}/10000000");
             }
 
-            // Styling Header & Kategori (Style Tetap Sama)
-            if (str_contains($cellValue, 'KATEGORI:')) {
-                $sheet->mergeCells("A{$i}:W{$i}");
-                $sheet->getStyle("A{$i}")->applyFromArray(['font' => ['bold' => true], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E5E7EB']]]);
+            if ($row = $items->first()) {
+                $upah = $row['ttl_pkj'] > 0 ? $row['harga'] / $row['ttl_pkj'] : 0;
+                $byk = "SUM({$c['K']}{$r}:{$c['K']}{$z})";
+                $m3 = "SUM({$c['L']}{$r}:{$c['L']}{$z})";
+                $isi = [
+                    'M' => $row['ttl_pkj'],
+                    'N' => "={$c['M']}{$r}*{$upah}",
+                    'O' => $row['total_solasi'],
+                    'P' => $row['harga_solasi'],
+                    'Q' => "=IFERROR({$c['P']}{$r}/{$m3},\"\")",
+                    'R' => "=IFERROR({$c['P']}{$r}/{$byk},\"\")",
+                    'S' => "=IFERROR({$c['N']}{$r}/{$m3},\"\")",
+                    'T' => $row['ongkos_mesin'],
+                    'U' => "=IFERROR(({$c['N']}{$r}+{$c['T']}{$r}+{$c['Q']}{$r})/{$m3},\"\")",
+                    'V' => "=IFERROR(({$c['N']}{$r}+{$c['T']}{$r})/{$byk},\"\")",
+                ];
+                foreach ($isi as $k => $nilai) {
+                    $sheet->setCellValue($c[$k] . $r, $nilai);
+                }
+                $sheet->setCellValueExplicit("{$c['W']}{$r}", trim((string) $row['ket']), DataType::TYPE_STRING);
             }
-            if ($cellValue === 'TANGGAL') {
-                $sheet->getStyle("A{$i}:W{$i}")->applyFromArray(['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1A1A1A']], 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER]]);
+
+            foreach (['A', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W'] as $k) {
+                $sheet->mergeCells("{$c[$k]}{$r}:{$c[$k]}{$z}");
             }
-            if ($cellValue === 'GRAND TOTAL') {
-                $sheet->getStyle("A{$i}:W{$i}")->getFont()->setBold(true);
-                $sheet->getStyle("S{$i}:V{$i}")->getFont()->getColor()->setRGB('EA580C');
+            foreach (['A', 'E', 'F', 'G', 'H', 'I', 'J', 'M'] as $k) {
+                $sheet->getStyle("{$c[$k]}{$r}:{$c[$k]}{$z}")->getFill()->setFillType('solid')->getStartColor()->setRGB('FFCC99');
             }
+
+            $r = $z + 1;
+        }
+        $last = $r - 1;
+
+        // Baris 3: rata-rata per hari produksi
+        $hari = "COUNT({$c['V']}4:{$c['V']}{$last})";
+        foreach (['K', 'L'] as $k) {
+            $sheet->setCellValue("{$c[$k]}3", "=IFERROR(SUM({$c[$k]}4:{$c[$k]}{$last})/{$hari},\"\")");
+        }
+        foreach (['M', 'S', 'U', 'V'] as $k) {
+            $sheet->setCellValue("{$c[$k]}3", "=IFERROR(AVERAGE({$c[$k]}4:{$c[$k]}{$last}),\"\")");
+        }
+        $sheet->setCellValue("{$c['P']}3", 'Reeling Tape (Roll)');
+
+        $semua = "{$c['A']}1:{$c['W']}{$last}";
+        $sheet->getStyle($semua)->getAlignment()->setHorizontal('center')->setVertical('center');
+        $sheet->getStyle($semua)->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $sheet->getStyle("{$c['W']}4:{$c['W']}{$last}")->getAlignment()->setHorizontal('left')->setWrapText(true);
+        $sheet->getStyle("{$c['A']}1:{$c['W']}3")->getFont()->setBold(true);
+        $sheet->getStyle("{$c['A']}4:{$c['A']}{$last}")->getFont()->setBold(true);
+        $sheet->getStyle("{$c['A']}1")->getFont()->setSize(13);
+        $sheet->getStyle("{$c['A']}2:{$c['W']}2")->getAlignment()->setWrapText(true);
+        $sheet->getRowDimension(2)->setRowHeight(36);
+        foreach (['S', 'U', 'V'] as $k) {
+            $sheet->getStyle("{$c[$k]}2")->getFill()->setFillType('solid')->getStartColor()->setRGB('FFFF00');
         }
 
-        $sheet->getStyle("A1:W{$lastRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER)->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("A1:W{$lastRow}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
-
-        return [];
+        $sheet->getStyle("{$c['A']}4:{$c['A']}{$last}")->getNumberFormat()->setFormatCode('d-mmm');
+        $sheet->getStyle("{$c['K']}3:{$c['V']}{$last}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("{$c['L']}3:{$c['L']}{$last}")->getNumberFormat()->setFormatCode('#,##0.00');
+        $sheet->getStyle("{$c['O']}4:{$c['O']}{$last}")->getNumberFormat()->setFormatCode('General');
     }
 }

@@ -55,7 +55,7 @@ class OngkosGabunganExport
 
         $book = $x->book;
         $book->setActiveSheetIndex(0);
-        $nama = ucfirst($brand) . '_ongkos_produksi_' . $x->bulan->format('Y-m') . '.xlsx';
+        $nama = ucfirst($brand) . '_ongkos_produksi_' . strtolower($x->bulan->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx';
 
         return response()->streamDownload(function () use ($book) {
             $writer = new Xlsx($book);
