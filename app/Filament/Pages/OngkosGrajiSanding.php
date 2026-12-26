@@ -36,7 +36,7 @@ class OngkosGrajiSanding extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Graji + Sanding';
     protected static ?string $title = 'Ongkos Graji Triplek + Sanding';
-    protected static ?int $navigationSort = 12;
+    protected static ?int $navigationSort = 9;
 
     public ?array $filterData = [];
     public array $laporan = [];
