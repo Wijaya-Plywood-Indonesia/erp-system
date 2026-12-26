@@ -17,6 +17,9 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  */
 class OngkosPekerja260Export implements FromArray, WithEvents
 {
+    protected const UKURAN = '260';
+    protected const PAKAI_SOLASI = true;
+
     private const HEADINGS = [
         'Tanggal', 'p', 'l', 't', 'jenis', 'kw1', 'kw2', 'kw3', 'kw4', 'kw5', 'byk', 'm3', 'TTL PKJ', 'HARGA',
         'Total solasi', 'Harga solasi', 'Solasi/m3', 'Solasi/lbr', 'ONGKOS PER M3', 'ONGKOS MESIN',
@@ -45,39 +48,57 @@ class OngkosPekerja260Export implements FromArray, WithEvents
     private function tulis(Worksheet $sheet): void
     {
         $data = collect($this->laporanOngkos);
-        $sheet->setTitle('260');
+        $sheet->setTitle(static::UKURAN);
         $sheet->getParent()->getDefaultStyle()->getFont()->setName('Times New Roman')->setSize(10);
 
         // Semua tanggal dalam bulan ditampilkan, termasuk yang tidak ada produksi
         $awal = Carbon::parse($this->startDate ?? $data->min('tgl'))->startOfMonth();
         $akhir = Carbon::parse($this->endDate ?? $data->max('tgl'))->endOfMonth();
 
-        // Spindless di kiri, Meranti di kanan
         $blok = $data->groupBy('kategori_mesin')
-            ->sortBy(fn ($rows, $kategori) => str_contains($kategori, 'SPINDLESS') ? 0 : 1);
+            ->sortBy(fn ($rows, $kategori) => $this->urutan($kategori));
 
         $offset = 0;
         foreach ($blok as $kategori => $rows) {
             $this->blok($sheet, $offset, (string) $kategori, $rows->groupBy('tgl'), $awal, $akhir);
-            $offset += count(self::HEADINGS) + 1;
+            $offset += count($this->kolom()) + 1;
         }
 
         $sheet->freezePane('A4');
     }
 
+    /** Posisi blok dari kiri: Spindless lalu Meranti */
+    protected function urutan(string $kategori): int
+    {
+        return str_contains($kategori, 'SPINDLESS') ? 0 : 1;
+    }
+
+    protected function judul(string $kategori): string
+    {
+        $mesin = ucwords(strtolower(str_replace('KUPASAN 260 - ', '', $kategori)));
+
+        return 'KUPASAN 260 ' . $mesin . (str_contains($kategori, 'SPINDLESS') ? ' Pagi' : '');
+    }
+
+    /** Huruf kolom menurut susunan 260; O-R (solasi) dibuang untuk sheet tanpa solasi */
+    private function kolom(): array
+    {
+        return static::PAKAI_SOLASI ? range('A', 'W') : array_merge(range('A', 'N'), range('S', 'W'));
+    }
+
     private function blok(Worksheet $sheet, int $offset, string $kategori, $perTanggal, Carbon $awal, Carbon $akhir): void
     {
-        // $c['A'] = kolom A milik blok ini setelah digeser
+        // $c['A'] = kolom sebenarnya untuk kolom "A" susunan 260 pada blok ini
         $c = [];
-        foreach (range('A', 'W') as $i => $huruf) {
+        foreach ($this->kolom() as $i => $huruf) {
+            $asli = ord($huruf) - ord('A');
             $c[$huruf] = Coordinate::stringFromColumnIndex($offset + $i + 1);
-            $sheet->getColumnDimension($c[$huruf])->setWidth(self::WIDTHS[$i]);
-            $sheet->setCellValue($c[$huruf] . '2', self::HEADINGS[$i]);
+            $sheet->getColumnDimension($c[$huruf])->setWidth(self::WIDTHS[$asli]);
+            $judulKolom = ! static::PAKAI_SOLASI && $huruf === 'U' ? 'ONGKOS PER M3+mesin' : self::HEADINGS[$asli];
+            $sheet->setCellValue($c[$huruf] . '2', $judulKolom);
         }
 
-        $mesin = ucwords(strtolower(str_replace('KUPASAN 260 - ', '', $kategori)));
-        $judul = 'KUPASAN 260 ' . $mesin . (str_contains($kategori, 'SPINDLESS') ? ' Pagi' : '');
-        $sheet->setCellValue("{$c['A']}1", $judul);
+        $sheet->setCellValue("{$c['A']}1", $this->judul($kategori));
         $sheet->mergeCells("{$c['A']}1:{$c['W']}1");
 
         $r = 4;
@@ -106,22 +127,26 @@ class OngkosPekerja260Export implements FromArray, WithEvents
                 $isi = [
                     'M' => $row['ttl_pkj'],
                     'N' => "={$c['M']}{$r}*{$upah}",
-                    'O' => $row['total_solasi'],
-                    'P' => $row['harga_solasi'],
-                    'Q' => "=IFERROR({$c['P']}{$r}/{$m3},\"\")",
-                    'R' => "=IFERROR({$c['P']}{$r}/{$byk},\"\")",
                     'S' => "=IFERROR({$c['N']}{$r}/{$m3},\"\")",
                     'T' => $row['ongkos_mesin'],
-                    'U' => "=IFERROR(({$c['N']}{$r}+{$c['T']}{$r}+{$c['Q']}{$r})/{$m3},\"\")",
+                    'U' => "=IFERROR(({$c['N']}{$r}+{$c['T']}{$r}" . (static::PAKAI_SOLASI ? "+{$c['Q']}{$r}" : '') . ")/{$m3},\"\")",
                     'V' => "=IFERROR(({$c['N']}{$r}+{$c['T']}{$r})/{$byk},\"\")",
                 ];
+                if (static::PAKAI_SOLASI) {
+                    $isi += [
+                        'O' => $row['total_solasi'],
+                        'P' => $row['harga_solasi'],
+                        'Q' => "=IFERROR({$c['P']}{$r}/{$m3},\"\")",
+                        'R' => "=IFERROR({$c['P']}{$r}/{$byk},\"\")",
+                    ];
+                }
                 foreach ($isi as $k => $nilai) {
                     $sheet->setCellValue($c[$k] . $r, $nilai);
                 }
                 $sheet->setCellValueExplicit("{$c['W']}{$r}", trim((string) $row['ket']), DataType::TYPE_STRING);
             }
 
-            foreach (['A', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W'] as $k) {
+            foreach (array_intersect(['A', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W'], array_keys($c)) as $k) {
                 $sheet->mergeCells("{$c[$k]}{$r}:{$c[$k]}{$z}");
             }
             foreach (['A', 'E', 'F', 'G', 'H', 'I', 'J', 'M'] as $k) {
@@ -140,7 +165,13 @@ class OngkosPekerja260Export implements FromArray, WithEvents
         foreach (['M', 'S', 'U', 'V'] as $k) {
             $sheet->setCellValue("{$c[$k]}3", "=IFERROR(AVERAGE({$c[$k]}4:{$c[$k]}{$last}),\"\")");
         }
-        $sheet->setCellValue("{$c['P']}3", 'Reeling Tape (Roll)');
+        if (static::PAKAI_SOLASI) {
+            $sheet->setCellValue("{$c['P']}3", 'Reeling Tape (Roll)');
+        } else {
+            foreach (['K', 'L', 'M', 'S', 'U', 'V'] as $k) {
+                $sheet->getStyle("{$c[$k]}3")->getFill()->setFillType('solid')->getStartColor()->setRGB('FFFF00');
+            }
+        }
 
         $semua = "{$c['A']}1:{$c['W']}{$last}";
         $sheet->getStyle($semua)->getAlignment()->setHorizontal('center')->setVertical('center');
@@ -158,6 +189,8 @@ class OngkosPekerja260Export implements FromArray, WithEvents
         $sheet->getStyle("{$c['A']}4:{$c['A']}{$last}")->getNumberFormat()->setFormatCode('d-mmm');
         $sheet->getStyle("{$c['K']}3:{$c['V']}{$last}")->getNumberFormat()->setFormatCode('#,##0');
         $sheet->getStyle("{$c['L']}3:{$c['L']}{$last}")->getNumberFormat()->setFormatCode('#,##0.00');
-        $sheet->getStyle("{$c['O']}4:{$c['O']}{$last}")->getNumberFormat()->setFormatCode('General');
+        if (static::PAKAI_SOLASI) {
+            $sheet->getStyle("{$c['O']}4:{$c['O']}{$last}")->getNumberFormat()->setFormatCode('General');
+        }
     }
 }
