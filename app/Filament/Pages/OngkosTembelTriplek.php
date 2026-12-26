@@ -29,7 +29,7 @@ class OngkosTembelTriplek extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Tembel Triplek';
     protected static ?string $title = 'Ongkos Tembel Triplek';
-    protected static ?int $navigationSort = 14;
+    protected static ?int $navigationSort = 11;
 
     public ?array $filterData = [];
     public array $laporan = [];

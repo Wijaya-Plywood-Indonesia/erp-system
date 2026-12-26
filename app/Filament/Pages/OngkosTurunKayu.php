@@ -30,7 +30,7 @@ class OngkosTurunKayu extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Turun Kayu';
     protected static ?string $title = 'Ongkos Turun Kayu';
-    protected static ?int $navigationSort = 10;
+    protected static ?int $navigationSort = 5;
 
     public ?array $filterData = [];
     public array $laporan = [];

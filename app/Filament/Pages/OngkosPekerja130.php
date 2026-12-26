@@ -28,7 +28,7 @@ class OngkosPekerja130 extends Page
     protected string $view = 'filament.pages.ongkos-pekerja130';
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $title = 'Ongkos Pekerja 130';
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 2;
 
     public $laporanOngkos = [];
     public bool $isLoading = false;

@@ -29,7 +29,7 @@ class OngkosDryer extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Dryer';
     protected static ?string $title = 'Ongkos Dryer';
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 6;
 
     public ?array $filterData = [];
     public array $laporan = [];
