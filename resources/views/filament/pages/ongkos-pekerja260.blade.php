@@ -103,11 +103,13 @@
                             </td>
                             @endif
 
-                            {{-- INDIVIDUAL: Data Solasi (Sesuai per Baris Ukuran) --}}
-                            <td class="p-2 border border-zinc-500">{{ number_format($row['total_solasi'], 0) }}</td>
-                            <td class="p-2 border border-zinc-500 text-right">{{ number_format($row['harga_solasi'], 0, ',', '.') }}</td>
-                            <td class="p-2 border border-zinc-500 text-right font-bold">{{ number_format($row['solasi_m3'], 0, ',', '.') }}</td>
-                            <td class="p-2 border border-zinc-500 text-right font-bold">{{ number_format($row['solasi_lbr'], 0, ',', '.') }}</td>
+                            {{-- MERGE: Data Solasi (per tanggal) --}}
+                            @if(!in_array($row['tanggal'], $displayedMergeCols))
+                            <td rowspan="{{ $dateCounts[$row['tanggal']] }}" class="p-2 border border-zinc-500">{{ (float) round($row['total_solasi'], 2) }}</td>
+                            <td rowspan="{{ $dateCounts[$row['tanggal']] }}" class="p-2 border border-zinc-500 text-right">{{ number_format($row['harga_solasi'], 0, ',', '.') }}</td>
+                            <td rowspan="{{ $dateCounts[$row['tanggal']] }}" class="p-2 border border-zinc-500 text-right font-bold">{{ number_format($row['solasi_m3'], 0, ',', '.') }}</td>
+                            <td rowspan="{{ $dateCounts[$row['tanggal']] }}" class="p-2 border border-zinc-500 text-right font-bold">{{ number_format($row['solasi_lbr'], 0, ',', '.') }}</td>
+                            @endif
 
                             {{-- MERGE: Ongkos-ongkos Kolektif --}}
                             @if(!in_array($row['tanggal'], $displayedMergeCols))
