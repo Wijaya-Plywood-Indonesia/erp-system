@@ -31,7 +31,7 @@ class OngkosHotpress extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Hotpress';
     protected static ?string $title = 'Ongkos Hotpress';
-    protected static ?int $navigationSort = 11;
+    protected static ?int $navigationSort = 8;
 
     public ?array $filterData = [];
     public array $laporan = [];

@@ -34,7 +34,7 @@ class OngkosPilihNyusup extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Pilih + Nyusup';
     protected static ?string $title = 'Ongkos Pilih Plywood + Nyusup';
-    protected static ?int $navigationSort = 13;
+    protected static ?int $navigationSort = 10;
 
     public ?array $filterData = [];
     public array $laporan = [];
