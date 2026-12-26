@@ -3,8 +3,6 @@
 namespace App\Filament\Pages\OngkosPekerja130\Transformers;
 
 use App\Models\HargaPegawai;
-use App\Models\HargaSolasi;
-use App\Models\TotalSolasi;
 use Carbon\Carbon;
 
 class OngkosPekerja130DataMap
@@ -15,11 +13,6 @@ class OngkosPekerja130DataMap
 
         // Mengambil data master dengan fallback nilai 0 jika tidak ada data di database
         $masterHargaPkj = HargaPegawai::first()->harga ?? 0;
-        $masterTotalSolasi = TotalSolasi::first()->total ?? 0;
-        $masterHargaSolasi = HargaSolasi::first()->harga ?? 0;
-
-        // Proteksi agar tidak terjadi pembagian dengan nol jika data master solasi belum diisi
-        $safeMasterSolasi = $masterTotalSolasi ?: 1;
 
         foreach ($collection as $produksi) {
             $namaMesin = strtoupper($produksi->mesin->nama_mesin ?? '');
@@ -53,12 +46,9 @@ class OngkosPekerja130DataMap
                 $byk = $items->sum('total_lembar');
                 $m3 = (($u->panjang ?? 0) * ($u->lebar ?? 0) * ($u->tebal ?? 0) * $byk) / 10000000;
 
-                // Solasi per Ukuran menggunakan safe divisor
-                $solasiByk = $byk / $safeMasterSolasi;
-                $solasiHrg = $solasiByk * $masterHargaSolasi;
-
                 $results[] = [
                     'kategori_mesin' => $kategoriLaporan,
+                    'tgl' => Carbon::parse($produksi->tgl_produksi)->format('Y-m-d'),
                     'tanggal' => Carbon::parse($produksi->tgl_produksi)->format('d-M'),
                     'p' => $u->panjang,
                     'l' => $u->lebar,
@@ -79,9 +69,9 @@ class OngkosPekerja130DataMap
                     'ongkos_per_m3' => $totalM3Tgl > 0 ? $totalHargaPkj / $totalM3Tgl : 0,
                     'ongkos_mesin' => $ongkosMesin,
 
-                    // Perbaikan: Menambahkan safeMasterSolasi pada rumus ongkos mesin harian
+                    // (Gaji + Mesin) / m3, tanpa solasi, sama dengan Excel akunting
                     'ongkos_m3_mesin' => $totalM3Tgl > 0
-                        ? ($totalHargaPkj + $ongkosMesin + ($totalBykTgl / $safeMasterSolasi * $masterHargaSolasi)) / $totalM3Tgl
+                        ? ($totalHargaPkj + $ongkosMesin) / $totalM3Tgl
                         : 0,
 
                     // Proteksi pembagian nol pada akumulasi lembar harian
