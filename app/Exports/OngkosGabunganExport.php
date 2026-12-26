@@ -213,7 +213,9 @@ class OngkosGabunganExport
                     }
                 }
             } else {
-                $this->book->addExternalSheet(clone $master);
+                // Jangan di-clone: sheet hasil clone tidak terdaftar di workbook asal, sehingga addExternalSheet()
+                // gagal dengan "Sheet does not exist." (rebindParent memanggil getIndex() di workbook asal).
+                $this->book->addExternalSheet($master);
             }
         }
 
