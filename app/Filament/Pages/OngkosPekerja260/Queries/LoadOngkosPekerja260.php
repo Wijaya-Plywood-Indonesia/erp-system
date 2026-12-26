@@ -14,7 +14,8 @@ class LoadOngkosPekerja260
                 'mesin',
                 'detailPegawaiRotary.pegawai',
                 'detailPaletRotary.ukuran',
-                'detailPaletRotary.penggunaanLahan.jenisKayu'
+                'detailPaletRotary.penggunaanLahan.jenisKayu',
+                'bahanPenolongRotary.bahanPenolong',
             ])
             ->whereBetween('tgl_produksi', [$startDate, $endDate])
             ->where(function ($query) {

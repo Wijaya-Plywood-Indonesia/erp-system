@@ -147,11 +147,15 @@ class OngkosPekerja260 extends Page
             $startDate = $state['start_date'] ?? now()->format('Y-m-d');
             $endDate = $state['end_date'] ?? now()->format('Y-m-d');
 
-            $filename = "Rekap_Ongkos_260_{$startDate}_to_{$endDate}.xlsx";
+            $bulan = fn ($tgl) => strtolower(\Carbon\Carbon::parse($tgl)->locale('id')->translatedFormat('F_Y'));
+            $periode = $bulan($startDate) === $bulan($endDate)
+                ? $bulan($startDate)
+                : $bulan($startDate) . '_sd_' . $bulan($endDate);
+            $filename = "Rekap_Ongkos_260_{$periode}.xlsx";
 
             // Eksekusi Download
             return \Maatwebsite\Excel\Facades\Excel::download(
-                new \App\Exports\OngkosPekerja260Export($this->laporanOngkos),
+                new \App\Exports\OngkosPekerja260Export($this->laporanOngkos, $startDate, $endDate),
                 $filename
             );
         } catch (\Exception $e) {
