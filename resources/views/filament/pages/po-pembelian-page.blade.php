@@ -41,6 +41,7 @@
 
     <div
         class="po-wrap"
+        wire:ignore
         wire:init="loadSuppliers"
         x-data="{
             tab: (['WJY','WHN','WPINDUS','P.EDY','SUP','TTD'].includes(new URLSearchParams(window.location.search).get('tab')) ? new URLSearchParams(window.location.search).get('tab') : 'WPINDUS'),
@@ -55,6 +56,7 @@
                 tanggal: '{{ now()->toDateString() }}',
                 akuntansi_supplier_id: '',
                 nama_supplier: '',
+                alamat: '',
                 termin_pembayaran: '',
                 keterangan: '',
                 ppn: true,
@@ -105,6 +107,7 @@
                     tanggal: '{{ now()->toDateString() }}',
                     akuntansi_supplier_id: firstSup ? String(firstSup.id) : '',
                     nama_supplier: firstSup ? firstSup.nama : '',
+                    alamat: '',
                     termin_pembayaran: '',
                     keterangan: '',
                     ppn: this.tab !== 'WJY',
@@ -120,6 +123,7 @@
                     tanggal: p.tanggal,
                     akuntansi_supplier_id: p.akuntansi_supplier_id ? String(p.akuntansi_supplier_id) : '',
                     nama_supplier: p.nama_supplier === '-' ? '' : p.nama_supplier,
+                    alamat: p.alamat || '',
                     termin_pembayaran: p.termin_pembayaran === '-' ? '' : p.termin_pembayaran,
                     keterangan: p.keterangan || '',
                     ppn: Boolean(p.ppn),
@@ -155,6 +159,7 @@
                     tanggal: this.form.tanggal,
                     akuntansi_supplier_id: this.form.akuntansi_supplier_id,
                     nama_supplier: this.form.nama_supplier,
+                    alamat: this.form.alamat,
                     termin_pembayaran: this.form.termin_pembayaran,
                     keterangan: this.form.keterangan,
                     ppn: this.form.ppn,
@@ -477,6 +482,10 @@
                         Termin Pembayaran
                         <input type="text" x-model="form.termin_pembayaran" placeholder="30 hari / Cash" class="po-inp">
                     </label>
+                    <label class="po-lbl">
+                        Alamat (opsional)
+                        <input type="text" x-model="form.alamat" placeholder="Alamat pengiriman / supplier..." class="po-inp">
+                    </label>
                     <label class="po-lbl" style="flex:0 0 110px" x-show="tab !== 'WJY'">
                         PPN 11%
                         <input type="checkbox" x-model="form.ppn" style="width:22px;height:22px;accent-color:#d97706;">
@@ -540,7 +549,7 @@
             <div class="po-box">
                 <h2 style="text-align:center;margin:0" x-text="({ WJY: 'PO WJY', WHN: 'PT Wahana Plywood Indah', WPINDUS: 'PT Wijaya Plywood Industri', 'P.EDY': 'Eddy Angkawijaya' }[cur?.kode_unit] || 'PT Wijaya Plywood Industri')"></h2>
                 <h3 style="text-align:center;margin:4px 0 14px">PURCHASE ORDER</h3>
-                <p>No: <span x-text="cur?.no_po"></span><br>Kepada: <b x-text="cur?.nama_supplier"></b></p>
+                <p>No: <span x-text="cur?.no_po"></span><br>Kepada: <b x-text="cur?.nama_supplier"></b><template x-if="cur?.alamat"><span><br>Alamat: <span x-text="cur.alamat"></span></span></template></p>
                 <table class="po-tbl" style="margin-top:10px">
                     <thead>
                         <tr><th>No</th><th>Nama barang</th><th>Banyak</th><th class="po-num">Harga</th><th class="po-num">Total</th><th>Keterangan</th></tr>
