@@ -3,8 +3,6 @@
 namespace App\Filament\Pages\OngkosPekerja260\Transformers;
 
 use App\Models\HargaPegawai;
-use App\Models\HargaSolasi;
-use App\Models\TotalSolasi;
 use Carbon\Carbon;
 
 class OngkosPekerja260DataMap
@@ -15,11 +13,6 @@ class OngkosPekerja260DataMap
 
         // 1. Ambil Data Master Harga dengan Fallback 0
         $masterHargaPkj = HargaPegawai::first()->harga ?? 0;
-        $masterTotalSolasi = TotalSolasi::first()->total ?? 0;
-        $masterHargaSolasi = HargaSolasi::first()->harga ?? 0;
-
-        // Proteksi awal untuk pembagi Master Solasi
-        $safeMasterSolasi = $masterTotalSolasi ?: 1;
 
         foreach ($collection as $produksi) {
             $namaMesin = strtoupper($produksi->mesin->nama_mesin ?? '');
@@ -38,7 +31,6 @@ class OngkosPekerja260DataMap
             // ============================================================
             $totalM3Harian = 0;
             $totalBykHarian = 0;
-            $sumSolasiPerM3Harian = 0;
 
             foreach ($groupedDetails as $items) {
                 $u = $items->first()->ukuran;
@@ -49,13 +41,17 @@ class OngkosPekerja260DataMap
 
                 $totalM3Harian += $m3Baris;
                 $totalBykHarian += $byk;
-
-                // Hitung Solasi/m3 Baris ini (Aman dari Division by Zero)
-                $hargaSolasiBaris = ($byk / $safeMasterSolasi) * $masterHargaSolasi;
-                $solasiPerM3Baris = $m3Baris > 0 ? $hargaSolasiBaris / $m3Baris : 0;
-
-                $sumSolasiPerM3Harian += $solasiPerM3Baris;
             }
+
+            // Solasi = pemakaian nyata dari tab "Bahan Digunakan" (roll), bukan dari jumlah lembar
+            $solasi = $produksi->bahanPenolongRotary->filter(fn ($b) => preg_match(
+                '/tape|solasi|isolasi/i',
+                $b->bahanPenolong->nama_bahan_penolong ?? $b->nama_bahan ?? ''
+            ));
+            $totalSolasi = (float) $solasi->sum('jumlah');
+            $hargaSolasiTotal = (float) $solasi->sum(fn ($b) => $b->jumlah * ($b->bahanPenolong->harga ?? 0));
+            $solasiPerM3 = $totalM3Harian > 0 ? $hargaSolasiTotal / $totalM3Harian : 0;
+            $solasiPerLbr = $totalBykHarian > 0 ? $hargaSolasiTotal / $totalBykHarian : 0;
 
             $totalPekerja = $produksi->detailPegawaiRotary->count();
             $totalHargaPekerja = $masterHargaPkj * $totalPekerja;
@@ -70,14 +66,9 @@ class OngkosPekerja260DataMap
                 $totalBanyak = $items->sum('total_lembar');
                 $m3 = (($u->panjang ?? 0) * ($u->lebar ?? 0) * ($u->tebal ?? 0) * $totalBanyak) / 10000000;
 
-                // Solasi Individu per Baris menggunakan safe divisor
-                $totalSolasi = $totalBanyak / $safeMasterSolasi;
-                $hargaSolasiTotal = $totalSolasi * $masterHargaSolasi;
-                $solasiPerM3 = $m3 > 0 ? $hargaSolasiTotal / $m3 : 0;
-                $solasiPerLbr = $totalBanyak > 0 ? $hargaSolasiTotal / $totalBanyak : 0;
-
                 $results[] = [
                     'kategori_mesin' => $kategoriLaporan,
+                    'tgl' => Carbon::parse($produksi->tgl_produksi)->format('Y-m-d'),
                     'tanggal' => Carbon::parse($produksi->tgl_produksi)->format('d-M'),
                     'p' => $u->panjang,
                     'l' => $u->lebar,
@@ -101,9 +92,9 @@ class OngkosPekerja260DataMap
                     'ongkos_per_m3' => $totalM3Harian > 0 ? $totalHargaPekerja / $totalM3Harian : 0,
                     'ongkos_mesin' => $ongkosMesin,
 
-                    // Rumus: (Gaji + Mesin + SUM Solasi/m3) / Total M3 Harian
+                    // Rumus: (Gaji + Mesin + Solasi/m3), sama dengan Excel akunting / Total M3 Harian
                     'ongkos_m3_mesin' => $totalM3Harian > 0
-                        ? ($totalHargaPekerja + $ongkosMesin + $sumSolasiPerM3Harian) / $totalM3Harian
+                        ? ($totalHargaPekerja + $ongkosMesin + $solasiPerM3) / $totalM3Harian
                         : 0,
 
                     'ongkos_per_lb' => $totalBykHarian > 0 ? ($totalHargaPekerja + $ongkosMesin) / $totalBykHarian : 0,

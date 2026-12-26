@@ -10,6 +10,7 @@ use Filament\Pages\Page;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Renderless;
 use UnitEnum;
 
 class UpdateHargaKayu extends Page
@@ -28,21 +29,9 @@ class UpdateHargaKayu extends Page
 
     public array $originalPrices = [];
 
-    public ?string $rejectionNote = null;
-
     public bool $hasPending = false;
 
     public bool $hasRejected = false;
-
-    public bool $showRevisionModal = false;
-
-    public ?int $revisionPriceId = null;
-
-    public bool $showRevisionNoteModal = false;
-
-    public ?string $viewingRevisionNote = null;
-
-    public ?string $revisionUpdatedBy = null;
 
     public function mount(): void
     {
@@ -59,10 +48,10 @@ class UpdateHargaKayu extends Page
             ->get();
 
         $this->inputs = [];
+        $this->originalPrices = [];
 
         foreach ($this->prices as $price) {
-            $value = $price->harga_baru ?? $price->harga_beli;
-            $this->inputs[$price->id] = $value;
+            $this->inputs[$price->id] = $price->harga_baru ?? $price->harga_beli;
             $this->originalPrices[$price->id] = $price->harga_beli;
         }
     }
@@ -75,7 +64,7 @@ class UpdateHargaKayu extends Page
             ->map(function ($itemsByWood) {
                 return $itemsByWood
                     ->groupBy('panjang')
-                    ->map(fn ($items) => $items->pluck('grade')->unique()->sort())
+                    ->map(fn($items) => $items->pluck('grade')->unique()->sort())
                     ->sortKeys();
             });
     }
@@ -83,11 +72,11 @@ class UpdateHargaKayu extends Page
     public function getDiameterRangesProperty(): Collection
     {
         return $this->prices
-            ->map(fn ($item) => (object) [
+            ->map(fn($item) => (object) [
                 'min' => $item->diameter_terkecil,
                 'max' => $item->diameter_terbesar,
             ])
-            ->unique(fn ($item) => $item->min.'-'.$item->max)
+            ->unique(fn($item) => $item->min . '-' . $item->max)
             ->sortBy('min')
             ->values();
     }
@@ -103,27 +92,120 @@ class UpdateHargaKayu extends Page
             ->first();
     }
 
-    public function submit(): void
+    public function getPendingPricesProperty(): Collection
     {
-        if ($this->hasPending) {
+        return $this->prices->whereIn('status', ['pending', 'ditolak'])->values();
+    }
+
+    /**
+     * Role yang boleh ACC / Tolak pengajuannya sendiri
+     */
+    protected function canSelfApprove(): bool
+    {
+        return (bool) Auth::user()?->hasRole('super_admin');
+    }
+
+    public function getCanOverrideProperty(): bool
+    {
+        return $this->canSelfApprove();
+    }
+
+    public function getIsSubmitterProperty(): bool
+    {
+        if ($this->canSelfApprove()) {
+            return false;
+        }
+
+        // Dianggap pengaju hanya jika SEMUA baris pending miliknya
+        return $this->pendingPrices->isNotEmpty()
+            && $this->pendingPrices->every(fn($p) => $p->updated_by === Auth::user()->name);
+    }
+
+    /**
+     * Format data matriks untuk dikirim ke AlpineJS setiap kali state berubah
+     */
+    public function getRecordsMapProperty(): array
+    {
+        return $this->prices->mapWithKeys(function ($p) {
+            return [
+                $p->id => [
+                    'id' => $p->id,
+                    'wood' => $p->jenisKayu->nama_kayu,
+                    'len' => $p->panjang . 'm',
+                    'grade' => 'Grade ' . ($p->grade == 1 ? 'A' : 'B'),
+                    'min' => (float) $p->diameter_terkecil,
+                    'max' => (float) $p->diameter_terbesar,
+                    'diam' => $p->diameter_terkecil . ' – ' . $p->diameter_terbesar,
+                    'oldPrice' => (int) $p->harga_beli,
+                    'newPrice' => $p->harga_baru !== null ? (int) $p->harga_baru : (int) $p->harga_beli,
+                    'status' => $p->status,
+                    'note' => $p->catatan_penolakan,
+                ],
+            ];
+        })->toArray();
+    }
+
+    protected function notifyMatrixUpdated(): void
+    {
+        $this->dispatch(
+            'matrix-updated',
+            records: $this->recordsMap,
+            hasPending: $this->hasPending,
+            isSubmitter: $this->isSubmitter,
+            pendingCount: $this->pendingPrices->count(),
+        );
+    }
+
+    /**
+     * Baris yang boleh di-ACC / ditolak: masih diajukan, bukan milik sendiri (kecuali super admin),
+     * dan dikunci sampai transaksi selesai. Panggil di dalam DB::transaction.
+     */
+    protected function reviewableRows(array $ids): Collection
+    {
+        return HargaKayu::whereIn('id', $ids)
+            ->whereIn('status', ['pending', 'ditolak'])
+            ->when(
+                ! $this->canSelfApprove(),
+                fn($query) => $query->where('updated_by', '!=', Auth::user()->name)
+            )
+            ->lockForUpdate()
+            ->get();
+    }
+
+    /**
+     * Mengajukan perubahan harga (wajib lewat fase Ajukan Review)
+     */
+    public function submit(array $drafts = []): void
+    {
+        if (! $this->canSelfApprove() && HargaKayu::where('status', 'pending')->exists()) {
+            Notification::make()->title('Masih ada pengajuan aktif yang menunggu review')->warning()->send();
+
             return;
         }
 
-        $hasChanges = false;
+        $count = 0;
 
-        DB::transaction(function () use (&$hasChanges) {
-            foreach ($this->inputs as $id => $hargaBaru) {
-                $hargaKayu = HargaKayu::find($id);
+        DB::transaction(function () use ($drafts, &$count) {
+            foreach ($drafts as $id => $hargaBaru) {
+                // Tolak input kosong, bukan angka, nol, atau negatif
+                if (! is_numeric($hargaBaru) || (int) $hargaBaru <= 0) {
+                    continue;
+                }
+
+                $hargaKayu = HargaKayu::lockForUpdate()->find($id);
 
                 if (! $hargaKayu) {
                     continue;
                 }
 
-                if ((int) $hargaBaru === (int) $hargaKayu->harga_beli) {
+                if ((int) $hargaBaru === (int) $hargaKayu->harga_beli && $hargaKayu->status !== 'ditolak') {
                     continue;
                 }
 
-                $hasChanges = true;
+                // Nilai sama dengan yang sedang pending: jangan ganti pemiliknya
+                if ($hargaKayu->status === 'pending' && (int) $hargaKayu->harga_baru === (int) $hargaBaru) {
+                    continue;
+                }
 
                 $hargaKayu->update([
                     'harga_baru' => (int) $hargaBaru,
@@ -131,32 +213,46 @@ class UpdateHargaKayu extends Page
                     'updated_by' => Auth::user()->name,
                     'catatan_penolakan' => null,
                 ]);
+
+                $count++;
             }
         });
 
-        if (! $hasChanges) {
-            Notification::make()->title('Belum ada perubahan harga')->warning()->send();
+        if ($count === 0) {
+            Notification::make()->title('Belum ada perubahan harga yang valid')->warning()->send();
 
             return;
         }
 
-        Notification::make()->title('Pengajuan berhasil dibuat')->success()->send();
+        Notification::make()
+            ->title("{$count} perubahan harga berhasil diajukan")
+            ->body('Menunggu proses ACC / Tolak dari approver.')
+            ->success()
+            ->send();
+
         $this->loadPrices();
-        $this->redirect(request()->header('Referer'));
+        $this->notifyMatrixUpdated();
     }
 
+    /**
+     * Menyetujui (ACC) harga yang dipilih
+     */
     public function approve(array $ids = []): void
     {
         if (empty($ids)) {
-            Notification::make()->title('Pilih data terlebih dahulu')->warning()->send();
+            Notification::make()->title('Pilih sel pengajuan terlebih dahulu')->warning()->send();
 
             return;
         }
 
-        DB::transaction(function () use ($ids) {
-            $rows = HargaKayu::whereIn('id', $ids)->get();
+        $count = 0;
 
-            foreach ($rows as $row) {
+        DB::transaction(function () use ($ids, &$count) {
+            foreach ($this->reviewableRows($ids) as $row) {
+                if ($row->harga_baru === null) {
+                    continue;
+                }
+
                 HargaKayuLog::create([
                     'id_harga_kayu' => $row->id,
                     'harga_lama' => $row->harga_beli,
@@ -173,53 +269,115 @@ class UpdateHargaKayu extends Page
                     'catatan_penolakan' => null,
                     'approved_by' => Auth::user()->name,
                 ]);
+
+                $count++;
             }
         });
 
-        Notification::make()->title('Harga berhasil disetujui')->success()->send();
+        if ($count === 0) {
+            Notification::make()->title('Tidak ada pengajuan yang bisa Anda ACC')->warning()->send();
+        } else {
+            Notification::make()->title("{$count} harga berhasil di-ACC")->success()->send();
+        }
+
         $this->loadPrices();
+        $this->notifyMatrixUpdated();
     }
 
-    public function reject(array $ids = []): void
+    /**
+     * Menolak pengajuan harga yang dipilih beserta alasannya
+     */
+    public function reject(array $ids = [], ?string $note = null): void
     {
         if (empty($ids)) {
-            Notification::make()->title('Pilih data terlebih dahulu')->warning()->send();
+            Notification::make()->title('Pilih sel pengajuan terlebih dahulu')->warning()->send();
 
             return;
         }
 
-        HargaKayu::whereIn('id', $ids)
-            ->update([
-                'harga_baru' => null,
-                'status' => null,
-                'catatan_penolakan' => null,
-                'approved_by' => Auth::user()->name,
-            ]);
+        $reason = filled($note) ? trim($note) : 'Ditolak oleh approver';
+        $count = 0;
 
-        Notification::make()->title('Pengajuan ditolak')->warning()->send();
-        $this->loadPrices();
-    }
+        DB::transaction(function () use ($ids, $reason, &$count) {
+            foreach ($this->reviewableRows($ids) as $row) {
+                HargaKayuLog::create([
+                    'id_harga_kayu' => $row->id,
+                    'harga_lama' => $row->harga_beli,
+                    'harga_baru' => $row->harga_baru,
+                    'petugas' => Auth::user()->name,
+                    'aksi' => 'Penolakan Harga: ' . $reason,
+                ]);
 
-    public function getChangedPricesProperty()
-    {
-        return $this->prices->filter(function ($price) {
-            $current = (int) ($this->inputs[$price->id] ?? 0);
+                $row->update([
+                    'harga_baru' => null,
+                    'status' => null,
+                    'catatan_penolakan' => null,
+                    'approved_by' => Auth::user()->name,
+                ]);
 
-            return $current !== (int) $price->harga_beli;
+                $count++;
+            }
         });
+
+        if ($count === 0) {
+            Notification::make()->title('Tidak ada pengajuan yang bisa Anda tolak')->warning()->send();
+        } else {
+            Notification::make()
+                ->title("{$count} pengajuan ditolak")
+                ->body("Alasan: {$reason}")
+                ->warning()
+                ->send();
+        }
+
+        $this->loadPrices();
+        $this->notifyMatrixUpdated();
     }
 
-    public function getPendingPricesProperty()
+    /**
+     * Data riwayat ACC / Tolak untuk panel samping
+     */
+    #[Renderless]
+    public function getPriceHistory(int $limit = 50): array
     {
-        return HargaKayu::with('jenisKayu')
-            ->whereIn('status', ['pending', 'ditolak'])
-            ->orderBy('diameter_terkecil')
-            ->get();
+        $limit = max(1, min($limit, 500));
+        $logs = HargaKayuLog::orderByDesc('id')->limit($limit + 1)->get();
+
+        // Ambil spesifikasi kayu sekali saja (hindari query berulang)
+        $prices = HargaKayu::with('jenisKayu')
+            ->whereIn('id', $logs->pluck('id_harga_kayu'))
+            ->get()
+            ->keyBy('id');
+
+        $rows = $logs->take($limit)->map(function ($log) use ($prices) {
+            $p = $prices->get($log->id_harga_kayu);
+            $rejected = str_starts_with($log->aksi, 'Penolakan');
+
+            return [
+                'id' => $log->id,
+                'spec' => $p
+                    ? ($p->jenisKayu?->nama_kayu ?? '-') . " • {$p->panjang}m • Grade " . ($p->grade == 1 ? 'A' : 'B')
+                    : 'Data kayu tidak ditemukan',
+                'diam' => $p ? "{$p->diameter_terkecil} – {$p->diameter_terbesar}" : '-',
+                'type' => $rejected ? 'tolak' : 'acc',
+                'note' => $rejected ? trim(str($log->aksi)->after(':')) : null,
+                'old' => $log->harga_lama === null ? null : (int) $log->harga_lama,
+                'new' => $log->harga_baru === null ? null : (int) $log->harga_baru,
+                'petugas' => $log->petugas,
+                'date' => $log->created_at?->format('d-m-Y') ?? 'Tanpa tanggal',
+                'time' => $log->created_at?->format('H:i') ?? '-',
+            ];
+        })->values()->all();
+
+        return ['rows' => $rows, 'hasMore' => $logs->count() > $limit && $limit < 500];
     }
 
+    /**
+     * Membatalkan pengajuan milik user yang sedang login
+     */
     public function cancelSubmission(): void
     {
-        HargaKayu::where('status', 'pending')->orWhere('status', 'ditolak')
+        $count = HargaKayu::whereIn('status', ['pending', 'ditolak'])
+            ->where('updated_by', Auth::user()->name)
             ->update([
                 'harga_baru' => null,
                 'status' => null,
@@ -227,63 +385,13 @@ class UpdateHargaKayu extends Page
                 'catatan_penolakan' => null,
             ]);
 
-        Notification::make()->title('Pengajuan berhasil dibatalkan')->success()->send();
-        $this->loadPrices();
-    }
-
-    public function openRevisionModal(int $id): void
-    {
-        $this->revisionPriceId = $id;
-        $this->rejectionNote = '';
-        $this->showRevisionModal = true;
-    }
-
-    public function revise(): void
-    {
-        if (blank($this->rejectionNote)) {
-            Notification::make()->title('Catatan revisi wajib diisi')->danger()->send();
-
-            return;
+        if ($count === 0) {
+            Notification::make()->title('Tidak ada pengajuan milik Anda')->warning()->send();
+        } else {
+            Notification::make()->title('Pengajuan berhasil dibatalkan')->success()->send();
         }
 
-        HargaKayu::whereKey($this->revisionPriceId)->update([
-            'status' => 'ditolak',
-            'catatan_penolakan' => $this->rejectionNote,
-            'approved_by' => Auth::user()->name,
-        ]);
-
-        $this->showRevisionModal = false;
-        $this->rejectionNote = '';
-
-        Notification::make()->title('Catatan revisi berhasil dikirim')->success()->send();
         $this->loadPrices();
-    }
-
-    public function openRevisionNoteModal(int $id): void
-    {
-        $price = HargaKayu::find($id);
-        $this->revisionPriceId = $id;
-        $this->viewingRevisionNote = $price?->catatan_penolakan;
-        $this->revisionUpdatedBy = $price?->updated_by;
-        $this->showRevisionNoteModal = true;
-    }
-
-    public function updateRevisionNote(): void
-    {
-        if (blank($this->viewingRevisionNote)) {
-            Notification::make()->title('Catatan revisi tidak boleh kosong')->danger()->send();
-
-            return;
-        }
-
-        HargaKayu::whereKey($this->revisionPriceId)->update([
-            'catatan_penolakan' => $this->viewingRevisionNote,
-            'approved_by' => Auth::user()->name,
-        ]);
-
-        $this->showRevisionNoteModal = false;
-
-        Notification::make()->title('Catatan revisi berhasil diperbarui')->success()->send();
-        $this->loadPrices();
+        $this->notifyMatrixUpdated();
     }
 }

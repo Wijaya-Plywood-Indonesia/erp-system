@@ -28,7 +28,7 @@ class OngkosPekerja130 extends Page
     protected string $view = 'filament.pages.ongkos-pekerja130';
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $title = 'Ongkos Pekerja 130';
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 2;
 
     public $laporanOngkos = [];
     public bool $isLoading = false;
@@ -156,12 +156,16 @@ class OngkosPekerja130 extends Page
             $startDate = $state['start_date'] ?? now()->format('Y-m-d');
             $endDate = $state['end_date'] ?? now()->format('Y-m-d');
 
-            $filename = "Rekap_Ongkos_130_{$startDate}_to_{$endDate}.xlsx";
+            $bulan = fn ($tgl) => strtolower(\Carbon\Carbon::parse($tgl)->locale('id')->translatedFormat('F_Y'));
+            $periode = $bulan($startDate) === $bulan($endDate)
+                ? $bulan($startDate)
+                : $bulan($startDate) . '_sd_' . $bulan($endDate);
+            $filename = "Rekap_Ongkos_130_{$periode}.xlsx";
 
             Log::info("Ongkos130: Memulai proses export Excel untuk file {$filename}");
 
             return Excel::download(
-                new OngkosPekerja130Export($this->laporanOngkos),
+                new OngkosPekerja130Export($this->laporanOngkos, $startDate, $endDate),
                 $filename
             );
         } catch (Exception $e) {

@@ -16,13 +16,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class OngkosHotpressExport
 {
-    private const TEMPLATE = 'templates/ongkos-hp-wijaya.xlsx';
+    private const TEMPLATE = 'ongkos-hp-wijaya.xlsx';
     private const BARIS_AWAL = 4;
     private const TINGGI_BLOK = 21;
 
     public static function download(array $laporan, Carbon $bulan, string $judul, string $filename): StreamedResponse
     {
-        $path = storage_path('app/' . self::TEMPLATE);
+        $path = resource_path('excel-templates/' . self::TEMPLATE);
         if (! is_file($path)) {
             throw new \RuntimeException("Template Excel tidak ditemukan: {$path}");
         }

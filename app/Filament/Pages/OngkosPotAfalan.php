@@ -30,7 +30,7 @@ class OngkosPotAfalan extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Pot Afalan';
     protected static ?string $title = 'Ongkos Pot Afalan';
-    protected static ?int $navigationSort = 9;
+    protected static ?int $navigationSort = 4;
 
     public ?array $filterData = [];
     public array $laporan = [];

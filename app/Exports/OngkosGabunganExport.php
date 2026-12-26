@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Filament\Pages\OngkosDryer;
 use App\Filament\Pages\OngkosGrajiSanding;
 use App\Filament\Pages\OngkosHotpress;
+use App\Filament\Pages\OngkosHotpress\Transformers\OngkosHotpressDataMap;
 use App\Filament\Pages\OngkosPekerja130\Queries\LoadOngkosPekerja130;
 use App\Filament\Pages\OngkosPekerja130\Transformers\OngkosPekerja130DataMap;
 use App\Filament\Pages\OngkosPekerja260\Queries\LoadOngkosPekerja260;
@@ -35,6 +36,8 @@ class OngkosGabunganExport
     /** [DIV, MESIN, byk, m3, PEKERJA, ONGKOS/M3, ONGKOS/M3+mesin, ONGKOS/LB] */
     private array $rekap = [];
     private array $catatan = [];
+    /** Harga bahan penolong (label Excel => harga) yang dipakai halaman Hotpress; dipakai untuk menyamakan sheet Master. */
+    private array $hargaBahan = [];
 
     public static function download(string $brand, int $bulan, int $tahun): StreamedResponse
     {
@@ -47,11 +50,12 @@ class OngkosGabunganExport
         $x->book->getActiveSheet()->setTitle('Rekap');
 
         $brand === 'wijaya' ? $x->wijaya() : $x->wahana();
+        $x->selarasHargaMaster();
         $x->tulisRekap(ucfirst($brand));
 
         $book = $x->book;
         $book->setActiveSheetIndex(0);
-        $nama = ucfirst($brand) . '_ongkos_produksi_' . $x->bulan->format('Y-m') . '.xlsx';
+        $nama = ucfirst($brand) . '_ongkos_produksi_' . strtolower($x->bulan->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx';
 
         return response()->streamDownload(function () use ($book) {
             $writer = new Xlsx($book);
@@ -112,6 +116,30 @@ class OngkosGabunganExport
         }
     }
 
+    /**
+     * Sheet Master hanya satu di workbook gabungan. Harga bahan di dalamnya disamakan dengan harga yang
+     * dipakai halaman Hotpress (Bahan Penolong Produksi), supaya hasil sheet HP sama dengan di web.
+     */
+    private function selarasHargaMaster(): void
+    {
+        $master = $this->book->getSheetByName('Master');
+        if (! $master || empty($this->hargaBahan)) {
+            return;
+        }
+
+        $harga = [];
+        foreach ($this->hargaBahan as $label => $nilai) {
+            $harga[OngkosHotpressDataMap::norm($label)] = $nilai;
+        }
+        for ($r = 2; $r <= 53; $r++) {
+            $nama = $master->getCell("A{$r}")->getValue();
+            $key = OngkosHotpressDataMap::norm(is_string($nama) ? $nama : '');
+            if ($key !== '' && isset($harga[$key])) {
+                $master->setCellValue("B{$r}", $harga[$key]);
+            }
+        }
+    }
+
     private function hotpress(string $pagi, string $malam): void
     {
         foreach (['pagi' => $pagi, 'malam' => $malam] as $shift => $nama) {
@@ -136,11 +164,18 @@ class OngkosGabunganExport
                 $page->{$k} = $v;
             }
             $page->muatData();
+            if ($page instanceof OngkosHotpress && ! empty($page->laporan['harga_bahan'])) {
+                $this->hargaBahan = $page->laporan['harga_bahan'];
+            }
             $response = $page->exportToExcel();
-            session()->forget('filament.notifications'); // notifikasi per menu tidak perlu
+            // Ambil alasan dari notifikasi menu (mis. "Template Excel tidak ditemukan") sebelum dibuang
+            $alasan = collect(session()->get('filament.notifications', []))
+                ->map(fn ($n) => trim(($n['title'] ?? '') . (filled($n['body'] ?? null) ? ': ' . $n['body'] : '')))
+                ->filter()->unique()->implode(' | ');
+            session()->forget('filament.notifications');
 
             if (! $response) {
-                $this->catatan[] = "$label: tidak ada data atau gagal dibuat";
+                $this->catatan[] = "$label: " . ($alasan ?: 'tidak ada data atau gagal dibuat');
 
                 return false;
             }
@@ -209,7 +244,9 @@ class OngkosGabunganExport
                     }
                 }
             } else {
-                $this->book->addExternalSheet(clone $master);
+                // Jangan di-clone: sheet hasil clone tidak terdaftar di workbook asal, sehingga addExternalSheet()
+                // gagal dengan "Sheet does not exist." (rebindParent memanggil getIndex() di workbook asal).
+                $this->book->addExternalSheet($master);
             }
         }
 

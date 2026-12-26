@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class OngkosDryerExport
 {
-    private const TEMPLATE = 'templates/ongkos-dryer-wijaya.xlsx';
+    private const TEMPLATE = 'ongkos-dryer-wijaya.xlsx';
 
     /** Tiap hari = 6 baris, mulai baris 4. */
     private const BARIS_AWAL = 4;
@@ -42,7 +42,7 @@ class OngkosDryerExport
 
     public static function download(array $laporan, Carbon $bulan, string $filename): StreamedResponse
     {
-        $path = storage_path('app/' . self::TEMPLATE);
+        $path = resource_path('excel-templates/' . self::TEMPLATE);
         if (! is_file($path)) {
             throw new \RuntimeException("Template Excel tidak ditemukan: {$path}");
         }

@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @include('filament.pages.partials.ongkos-style')
     @php
         $rp = fn ($v, $d = 0) => $v === null ? '-' : number_format($v, $d, ',', '.');
         $data = $laporan[$tab] ?? ['blok' => [], 'summary' => null];
@@ -78,7 +79,7 @@
                             @endif
                         </tr>
                     @endforeach
-                    <tr class="bg-orange-100 dark:bg-orange-950/40 font-semibold">
+                    <tr class="og-total font-semibold">
                         <td colspan="4" class="{{ $c }} text-right">Total</td>
                         <td class="{{ $c }} text-right">{{ $rp($b['byk']) }}</td>
                         <td class="{{ $c }} text-right">{{ $rp($b['m3'], 3) }}</td>

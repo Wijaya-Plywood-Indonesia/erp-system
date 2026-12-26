@@ -21,7 +21,7 @@ class DownloadOngkos extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Download Ongkos';
     protected static ?string $title = 'Download Excel Ongkos Produksi';
-    protected static ?int $navigationSort = 99;
+    protected static ?int $navigationSort = 1;
 
     public int $bulan;
     public int $tahun;

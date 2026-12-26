@@ -29,7 +29,7 @@ class OngkosStikBongkar extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Ongkos Stik + Bongkar';
     protected static ?string $title = 'Ongkos Stik + Bongkar';
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 7;
 
     public ?array $filterData = [];
     public array $laporan = [];
