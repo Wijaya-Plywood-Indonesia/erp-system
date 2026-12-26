@@ -18,6 +18,7 @@ class PoPembelian extends Model
         'tanggal',
         'akuntansi_supplier_id',
         'nama_supplier',
+        'alamat',
         'jenis_po',
         'termin_pembayaran',
         'keterangan',
