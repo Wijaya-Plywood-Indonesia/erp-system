@@ -35,16 +35,13 @@ class OngkosStikBongkar extends Page
     public array $laporan = [];
     public string $sisi = 'stik'; // 'stik' | 'bongkar'
 
-    /** Baru untuk Wijaya. */
     public static function shouldRegisterNavigation(): bool
     {
-        return Brand::key() === 'wijaya' && static::canAccess();
+        return static::canAccess();
     }
 
     public function mount(): void
     {
-        abort_unless(Brand::key() === 'wijaya', 404);
-
         $acuan = now()->day <= 10 ? now()->subMonth() : now();
         $this->form->fill(['bulan' => (int) $acuan->month, 'tahun' => (int) $acuan->year]);
         $this->muatData();
@@ -106,7 +103,7 @@ class OngkosStikBongkar extends Page
             $bulan = $this->bulanTerpilih();
 
             return OngkosStikBongkarExport::download(
-                $this->laporan, $bulan, 'Ongkos_Stik_Bongkar_Wijaya_' . $bulan->format('Y-m') . '.xlsx'
+                $this->laporan, $bulan, 'Ongkos_Stik_Bongkar_' . ucfirst(Brand::key()) . '_' . strtolower($bulan->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx'
             );
         } catch (\Throwable $e) {
             Log::error('OngkosStikBongkar export: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);

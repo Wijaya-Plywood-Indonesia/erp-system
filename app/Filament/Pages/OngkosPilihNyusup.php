@@ -105,7 +105,7 @@ class OngkosPilihNyusup extends Page
 
         return OngkosPilihNyusupExport::download(
             $this->laporan, self::BAGIAN,
-            'Ongkos_Pilih_Nyusup_' . $this->bulanTerpilih()->format('Y-m') . '.xlsx'
+            'Ongkos_Pilih_Nyusup_' . strtolower($this->bulanTerpilih()->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx'
         );
     }
 

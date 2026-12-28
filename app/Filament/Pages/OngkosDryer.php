@@ -35,16 +35,13 @@ class OngkosDryer extends Page
     public array $laporan = [];
     public string $shift = 'pagi';
 
-    /** Menu ini baru untuk Wijaya. Wahana menyusul setelah template-nya dibuat. */
     public static function shouldRegisterNavigation(): bool
     {
-        return Brand::key() === 'wijaya' && static::canAccess();
+        return static::canAccess();
     }
 
     public function mount(): void
     {
-        abort_unless(Brand::key() === 'wijaya', 404);
-
         // Tanggal 1-10 biasanya masih menutup bulan lalu (sama seperti Ongkos Pekerja 130/260)
         $acuan = now()->day <= 10 ? now()->subMonth() : now();
 
@@ -117,7 +114,7 @@ class OngkosDryer extends Page
             return OngkosDryerExport::download(
                 $this->laporan,
                 $bulan,
-                'Ongkos_Dryer_Wijaya_' . $bulan->format('Y-m') . '.xlsx'
+                'Ongkos_Dryer_' . ucfirst(Brand::key()) . '_' . strtolower($bulan->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx'
             );
         } catch (\Throwable $e) {
             Log::error('OngkosDryer export: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
