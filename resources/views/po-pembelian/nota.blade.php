@@ -205,7 +205,7 @@
         <br>
         <table class="info" style="width:auto">
             <tr><td>Pembayaran</td><td>:</td><td>{{ $po->termin_pembayaran ?: '-' }}</td></tr>
-            <tr><td>Alamat pengiriman</td><td>:</td><td>Jl. Dr. Cipto No.16 GG 1B Kalianyar, Bedali, Lawang</td></tr>
+            <tr><td>Alamat pengiriman</td><td>:</td><td>{{ filled($po->alamat) ? $po->alamat : 'Jl. Dr. Cipto No.16 GG 1B Kalianyar, Bedali, Lawang' }}</td></tr>
         </table>
 
         <div class="ttd">
