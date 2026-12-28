@@ -63,25 +63,21 @@ class StokPlatformMth extends Page
 
     public function getKwListProperty()
     {
-        return StokPlatformMthModel::where('stok_lembar', '<>', 0)->distinct()->pluck('kw_grade');
+        return $this->summaries->pluck('kw_grade')->unique()->filter()->values();
     }
 
     public function getTebalListProperty()
     {
-        return StokPlatformMthModel::where('stok_lembar', '<>', 0)->distinct()->pluck('tebal');
+        return $this->summaries->pluck('tebal')->unique()->sort()->values();
     }
 
     public function getTotalNilaiStokProperty(): float
     {
-        return (float) StokPlatformMthModel::where('stok_lembar', '<>', 0)
-            ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
-            ->sum('nilai_stok');
+        return (float) $this->summaries->sum('nilai_stok');
     }
 
     public function getTotalLembarProperty(): int
     {
-        return (int) StokPlatformMthModel::where('stok_lembar', '<>', 0)
-            ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
-            ->sum('stok_lembar');
+        return (int) $this->summaries->sum('stok_lembar');
     }
 }
