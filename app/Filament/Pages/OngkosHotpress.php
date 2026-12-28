@@ -39,13 +39,11 @@ class OngkosHotpress extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        return Brand::key() === 'wijaya' && static::canAccess();
+        return static::canAccess();
     }
 
     public function mount(): void
     {
-        abort_unless(Brand::key() === 'wijaya', 404);
-
         $acuan = now()->day <= 10 ? now()->subMonth() : now();
         $this->form->fill([
             'bulan' => (int) $acuan->month, 'tahun' => (int) $acuan->year,
@@ -143,7 +141,7 @@ class OngkosHotpress extends Page
 
             return OngkosHotpressExport::download(
                 $this->laporan, $bulan, $judul,
-                'Ongkos_Hotpress_' . $shift . '_Wijaya_' . $bulan->format('Y-m') . '.xlsx'
+                'Ongkos_Hotpress_' . $shift . '_' . ucfirst(Brand::key()) . '_' . strtolower($bulan->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx'
             );
         } catch (\Throwable $e) {
             Log::error('OngkosHotpress export: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
