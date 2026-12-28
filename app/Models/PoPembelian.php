@@ -78,6 +78,10 @@ class PoPembelian extends Model
     {
         $date = $tanggal instanceof Carbon ? $tanggal : Carbon::parse($tanggal);
 
+        if ($kodeUnit === 'P.EDY') {
+            return sprintf('ED PO-%d/%s', $noUrut, $date->format('d/m/Y'));
+        }
+
         return sprintf('%s-PO%d/%s', $kodeUnit, $noUrut, $date->format('d/m/Y'));
     }
 
