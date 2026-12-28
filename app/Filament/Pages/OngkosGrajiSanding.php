@@ -108,7 +108,7 @@ class OngkosGrajiSanding extends Page
 
         return OngkosGrajiSandingExport::download(
             $this->laporan, self::BAGIAN,
-            'Ongkos_Graji_Sanding_' . $this->bulanTerpilih()->format('Y-m') . '.xlsx'
+            'Ongkos_Graji_Sanding_' . strtolower($this->bulanTerpilih()->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx'
         );
     }
 

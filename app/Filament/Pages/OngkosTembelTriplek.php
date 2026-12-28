@@ -89,7 +89,7 @@ class OngkosTembelTriplek extends Page
 
         return OngkosTembelTriplekExport::download(
             $this->laporan,
-            'Ongkos_Tembel_Triplek_' . $this->bulanTerpilih()->format('Y-m') . '.xlsx'
+            'Ongkos_Tembel_Triplek_' . strtolower($this->bulanTerpilih()->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx'
         );
     }
 
