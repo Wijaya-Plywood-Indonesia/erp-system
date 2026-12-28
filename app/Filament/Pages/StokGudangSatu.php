@@ -64,25 +64,21 @@ class StokGudangSatu extends Page
 
     public function getKwListProperty()
     {
-        return StokGudangSatuModel::where('stok_lembar', '!=', 0)->distinct()->pluck('kw_grade');
+        return $this->summaries->pluck('kw_grade')->unique()->filter()->values();
     }
 
     public function getTebalListProperty()
     {
-        return StokGudangSatuModel::where('stok_lembar', '!=', 0)->distinct()->pluck('tebal');
+        return $this->summaries->pluck('tebal')->unique()->sort()->values();
     }
 
     public function getTotalNilaiStokProperty(): float
     {
-        return (float) StokGudangSatuModel::where('stok_lembar', '!=', 0)
-            ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
-            ->sum('nilai_stok');
+        return (float) $this->summaries->sum('nilai_stok');
     }
 
     public function getTotalLembarProperty(): int
     {
-        return (int) StokGudangSatuModel::where('stok_lembar', '!=', 0)
-            ->when($this->filterJenisKayu, fn($q) => $q->where('id_jenis_kayu', $this->filterJenisKayu))
-            ->sum('stok_lembar');
+        return (int) $this->summaries->sum('stok_lembar');
     }
 }
