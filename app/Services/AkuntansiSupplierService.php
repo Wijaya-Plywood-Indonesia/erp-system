@@ -59,6 +59,45 @@ class AkuntansiSupplierService
     }
 
     /**
+     * Update data supplier di Akuntansi via API.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>|null
+     */
+    public function updateSupplier(int $id, array $payload): ?array
+    {
+        if ($this->baseUrl === '' || $this->apiKey === '') {
+            return null;
+        }
+
+        try {
+            $response = Http::withHeaders([
+                'X-API-KEY' => $this->apiKey,
+                'Accept' => 'application/json',
+            ])
+                ->withOptions(['verify' => $this->verifySsl])
+                ->timeout(5)
+                ->put($this->baseUrl . '/api/supplier/' . $id, $payload);
+
+            if ($response->successful()) {
+                Cache::forget('akuntansi_suppliers_' . md5(''));
+
+                return $response->json('data') ?? $response->json();
+            }
+
+            Log::warning('Gagal update supplier di Akuntansi', [
+                'id' => $id,
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Error update supplier Akuntansi: ' . $e->getMessage());
+        }
+
+        return null;
+    }
+
+    /**
      * Ambil daftar lengkap supplier dari API Akuntansi.
      *
      * @return array<int, array<string, mixed>>

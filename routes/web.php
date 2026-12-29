@@ -179,4 +179,6 @@ Route::middleware('auth')->group(function () {
         ->name('po-pembelian.destroy');
     Route::get('/po-pembelian/{poPembelian}/nota', [\App\Http\Controllers\PoPembelianController::class, 'nota'])
         ->name('po-pembelian.nota');
+    Route::post('/po-pembelian/{poPembelian}/supplier', [\App\Http\Controllers\PoPembelianController::class, 'updateSupplier'])
+        ->name('po-pembelian.update-supplier');
 });
