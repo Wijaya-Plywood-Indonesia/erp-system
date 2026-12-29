@@ -206,6 +206,17 @@
                 };
                 this.supModal = true;
             },
+            editCurrentSupplier() {
+                const id = this.form.akuntansi_supplier_id;
+                const nama = (this.form.nama_supplier || '').trim().toLowerCase();
+                const sup = this.suppliers.find(s => (id && Number(s.id) === Number(id)) || (nama && (s.nama || '').trim().toLowerCase() === nama));
+                if (sup) {
+                    this.editSupplier(sup);
+                } else if (this.form.nama_supplier) {
+                    this.supForm = { id: null, nama: this.form.nama_supplier, telepon: '', alamat: '' };
+                    this.supModal = true;
+                }
+            },
             filteredSuppliers() {
                 const s = this.supQ.toLowerCase();
                 if (!s) return this.suppliers;
@@ -422,6 +433,7 @@
                     </tbody>
                 </table>
             </div>
+        </div>
 
             <!-- MODAL TAMBAH / EDIT SUPPLIER -->
             <div x-show="supModal" x-cloak style="position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.55);backdrop-filter:blur(4px);">
@@ -449,7 +461,6 @@
                     </div>
                 </div>
             </div>
-        </div>
 
         <!-- LIST PO -->
         <div x-show="tab !== 'SUP' && tab !== 'TTD' && view === 'list'" x-cloak>
@@ -526,7 +537,10 @@
                     </label>
                     <label class="po-lbl">
                         Alamat Supplier
-                        <input type="text" :value="supplierAlamat(form.akuntansi_supplier_id, form.nama_supplier) || '-'" readonly class="po-inp" style="opacity:0.8;cursor:default;">
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <input type="text" :value="supplierAlamat(form.akuntansi_supplier_id, form.nama_supplier) || '-'" readonly @click="editCurrentSupplier()" title="Klik untuk edit supplier" class="po-inp" style="opacity:0.9;cursor:pointer;flex:1;">
+                            <button type="button" @click="editCurrentSupplier()" :disabled="!form.akuntansi_supplier_id && !form.nama_supplier" class="po-btn" style="white-space:nowrap;">Edit Supplier</button>
+                        </div>
                     </label>
                     <label class="po-lbl">
                         Termin Pembayaran
