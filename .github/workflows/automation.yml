@@ -3,16 +3,16 @@ name: Deploy & Release
 on:
   push:
     branches: [staging-kayu, staging-wahana]
-    tags: ['v*', 'kayu-*', 'wahana-*']
+    tags: ["v*", "kayu-*", "wahana-*"]
   workflow_dispatch:
     inputs:
       target:
-        description: 'Target deploy'
+        description: "Target deploy"
         type: choice
         options: [erp-system, erp-wahana, both]
         default: both
       ref:
-        description: 'Branch atau tag yang di-deploy'
+        description: "Branch atau tag yang di-deploy"
         required: true
         default: staging-kayu
 
@@ -25,6 +25,8 @@ permissions:
 
 jobs:
   plan:
+    # push ke main ditangani job prarelease; dispatch manual dari main tetap jalan
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
@@ -80,7 +82,7 @@ jobs:
           GIT_REF: ${{ needs.plan.outputs.ref }}
           RUN_SHIELD: ${{ needs.plan.outputs.shield }}
           APP_SERVICE: app
-          SHIELD_PANEL: admin   # samakan dengan ->id('...') di PanelProvider
+          SHIELD_PANEL: admin # samakan dengan ->id('...') di PanelProvider
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
@@ -126,3 +128,44 @@ jobs:
         with:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-rc') }}
+
+  # Merge/push ke main: deploy ke prarelease
+  prarelease:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        target: [prarelease-erp-system, prarelease-erp-wahana]
+    steps:
+      - name: Deploy ${{ matrix.target }}
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ matrix.target }}
+          GIT_SHA: ${{ github.sha }}
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          command_timeout: 20m
+          envs: APP_DIR,GIT_SHA
+          script: |
+            set -euxo pipefail
+            cd "$HOME/apps/$APP_DIR"
+
+            # Ambil tepat commit yang sudah lolos test
+            git fetch origin main
+            git checkout main
+            git merge --ff-only "$GIT_SHA"
+
+            run() { docker compose run --rm -T --no-deps app "$@"; }
+
+            run composer install --no-dev --optimize-autoloader --no-interaction
+            run php artisan migrate --force
+            run php artisan optimize
+            docker compose restart app
+            run php artisan queue:restart
+
+            echo "Prarelease $APP_DIR ($GIT_SHA) selesai"

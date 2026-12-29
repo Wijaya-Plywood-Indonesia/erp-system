@@ -139,18 +139,19 @@
         </div>
 
         @if($unit === 'P.EDY')
-            <div style="display:flex;gap:24px;font-weight:bold;margin-bottom:10px;">
+            <div style="display:flex;gap:24px;margin-bottom:10px;">
                 <div style="flex:1">
-                    Dari :<br>
+                    <b>Dari :</b><br>
                     Eddy Angkawijaya<br>
                     NPWP : 06.059.324.1-657.000<br>
                     Jl DR Cipto GG Kalianyar<br>
                     RT.5 RW.1 Bedali - Lawang
                 </div>
                 <div style="flex:1">
-                    Kepada:
+                    <b>Kepada:</b>
                     <table class="info" style="width:auto">
                         <tr><td>Perusahaan</td><td>:</td><td>{{ $po->nama_supplier ?: '-' }}</td></tr>
+                        <tr><td>Alamat</td><td>:</td><td>{{ $alamatSupplier ?: '-' }}</td></tr>
                     </table>
                 </div>
             </div>
@@ -158,6 +159,7 @@
             <b>Kepada</b>
             <table class="info" style="width:auto;margin-bottom:10px;">
                 <tr><td>Perusahaan</td><td>:</td><td>{{ $po->nama_supplier ?: '-' }}</td></tr>
+                <tr><td>Alamat</td><td>:</td><td>{{ $alamatSupplier ?: '-' }}</td></tr>
             </table>
         @endif
 

@@ -111,12 +111,14 @@ class PoPembelianController extends Controller
         return redirect()->route('po-pembelian.index')->with('success', 'PO Pembelian berhasil dihapus.');
     }
 
-    public function nota(PoPembelian $poPembelian): View
+    public function nota(PoPembelian $poPembelian, AkuntansiSupplierService $supplierService): View
     {
         $poPembelian->load(['items', 'creator']);
+        $supplier = $supplierService->findSupplierById($poPembelian->akuntansi_supplier_id);
 
         return view('po-pembelian.nota', [
             'po' => $poPembelian,
+            'alamatSupplier' => $supplier['alamat'] ?? null,
         ]);
     }
 }

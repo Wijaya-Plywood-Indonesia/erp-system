@@ -39,6 +39,26 @@ class AkuntansiSupplierService
     }
 
     /**
+     * Cari data supplier berdasarkan ID dari daftar supplier Akuntansi.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findSupplierById(?int $id): ?array
+    {
+        if (!$id) {
+            return null;
+        }
+
+        foreach ($this->fetchSuppliers() as $supplier) {
+            if ((int) ($supplier['id'] ?? 0) === $id) {
+                return $supplier;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Ambil daftar lengkap supplier dari API Akuntansi.
      *
      * @return array<int, array<string, mixed>>
