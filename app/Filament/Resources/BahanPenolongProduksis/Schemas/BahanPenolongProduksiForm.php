@@ -31,6 +31,7 @@ class BahanPenolongProduksiForm
             'dempul'=>'Dempul',
             'graji_triplek'=>'Graji Triplek',
             'nyusup'=>'Nyusup',
+            'tembel_triplek'=>'Tembel Triplek',
         ];
     }
 
