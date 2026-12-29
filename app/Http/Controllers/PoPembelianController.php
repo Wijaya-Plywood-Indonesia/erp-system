@@ -111,12 +111,39 @@ class PoPembelianController extends Controller
         return redirect()->route('po-pembelian.index')->with('success', 'PO Pembelian berhasil dihapus.');
     }
 
-    public function nota(PoPembelian $poPembelian): View
+    public function nota(PoPembelian $poPembelian, AkuntansiSupplierService $supplierService): View
     {
         $poPembelian->load(['items', 'creator']);
+        $supplier = $supplierService->findSupplierById($poPembelian->akuntansi_supplier_id);
 
         return view('po-pembelian.nota', [
             'po' => $poPembelian,
+            'alamatSupplier' => $supplier['alamat'] ?? null,
+        ]);
+    }
+
+    public function updateSupplier(Request $request, PoPembelian $poPembelian, AkuntansiSupplierService $supplierService)
+    {
+        $validated = $request->validate([
+            'nama_supplier' => 'required|string|max:255',
+            'alamat_supplier' => 'nullable|string|max:500',
+        ]);
+
+        $poPembelian->update([
+            'nama_supplier' => $validated['nama_supplier'],
+        ]);
+
+        if ($poPembelian->akuntansi_supplier_id) {
+            $supplierService->updateSupplier($poPembelian->akuntansi_supplier_id, [
+                'nama' => $validated['nama_supplier'],
+                'alamat' => $validated['alamat_supplier'] ?? '',
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'nama_supplier' => $validated['nama_supplier'],
+            'alamat_supplier' => $validated['alamat_supplier'] ?? '',
         ]);
     }
 }

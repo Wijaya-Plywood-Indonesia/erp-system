@@ -50,9 +50,46 @@
         .ttd { margin: 28px 0 0 auto; width: 220px; text-align: center; }
         .ed td, .ed th { background: #c6e0b4; }
         .tall tbody tr.item-row td { height: 42px; }
+        .editable-supplier { cursor: pointer; border-bottom: 1px dashed #888; }
+        .editable-supplier:hover { background: #f3f4f6; }
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            font-family: Arial, sans-serif;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-box {
+            background: #fff;
+            padding: 18px 20px;
+            border-radius: 6px;
+            width: 420px;
+            max-width: 92vw;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+        }
+        .modal-box h3 { margin: 0 0 12px; font-size: 15px; }
+        .modal-box label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 4px; }
+        .modal-box input, .modal-box textarea {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 7px 9px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 13px;
+            margin-bottom: 10px;
+            font-family: Arial, sans-serif;
+        }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+        .modal-actions button { padding: 6px 14px; cursor: pointer; border-radius: 4px; border: 1px solid #ccc; font-size: 13px; }
+        .modal-actions .btn-save { background: #2563eb; color: #fff; border-color: #2563eb; }
         @page { margin: 0; }
         @media print {
             .no-print { display: none; }
+            .editable-supplier { border-bottom: 0; }
             body { padding: 15mm; }
         }
     </style>
@@ -139,25 +176,27 @@
         </div>
 
         @if($unit === 'P.EDY')
-            <div style="display:flex;gap:24px;font-weight:bold;margin-bottom:10px;">
+            <div style="display:flex;gap:24px;margin-bottom:10px;">
                 <div style="flex:1">
-                    Dari :<br>
+                    <b>Dari :</b><br>
                     Eddy Angkawijaya<br>
                     NPWP : 06.059.324.1-657.000<br>
                     Jl DR Cipto GG Kalianyar<br>
                     RT.5 RW.1 Bedali - Lawang
                 </div>
                 <div style="flex:1">
-                    Kepada:
+                    <b>Kepada:</b>
                     <table class="info" style="width:auto">
-                        <tr><td>Perusahaan</td><td>:</td><td>{{ $po->nama_supplier ?: '-' }}</td></tr>
+                        <tr><td>Perusahaan</td><td>:</td><td id="supplier-nama-text">{{ $po->nama_supplier ?: '-' }}</td></tr>
+                        <tr><td>Alamat</td><td>:</td><td id="supplier-alamat-text" class="editable-supplier" onclick="openSupplierModal()" title="Klik untuk edit supplier">{{ $alamatSupplier ?: '-' }}</td></tr>
                     </table>
                 </div>
             </div>
         @else
             <b>Kepada</b>
             <table class="info" style="width:auto;margin-bottom:10px;">
-                <tr><td>Perusahaan</td><td>:</td><td>{{ $po->nama_supplier ?: '-' }}</td></tr>
+                <tr><td>Perusahaan</td><td>:</td><td id="supplier-nama-text">{{ $po->nama_supplier ?: '-' }}</td></tr>
+                <tr><td>Alamat</td><td>:</td><td id="supplier-alamat-text" class="editable-supplier" onclick="openSupplierModal()" title="Klik untuk edit supplier">{{ $alamatSupplier ?: '-' }}</td></tr>
             </table>
         @endif
 
@@ -229,6 +268,69 @@
         </div>
     @endif
 
-    <script>onload = () => print()</script>
+    <div id="supplier-modal" class="modal-overlay no-print" onclick="if(event.target===this)closeSupplierModal()">
+        <div class="modal-box">
+            <h3>Edit Supplier</h3>
+            <form id="supplier-edit-form" onsubmit="saveSupplier(event)">
+                <label for="edit-nama-supplier">Nama Perusahaan</label>
+                <input type="text" id="edit-nama-supplier" value="{{ $po->nama_supplier }}" required>
+
+                <label for="edit-alamat-supplier">Alamat</label>
+                <textarea id="edit-alamat-supplier" rows="3">{{ $alamatSupplier }}</textarea>
+
+                <div class="modal-actions">
+                    <button type="button" onclick="closeSupplierModal()">Batal</button>
+                    <button type="submit" class="btn-save" id="btn-save-supplier">Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openSupplierModal() {
+            document.getElementById('supplier-modal').classList.add('active');
+        }
+        function closeSupplierModal() {
+            document.getElementById('supplier-modal').classList.remove('active');
+        }
+        async function saveSupplier(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btn-save-supplier');
+            const nama = document.getElementById('edit-nama-supplier').value.trim();
+            const alamat = document.getElementById('edit-alamat-supplier').value.trim();
+
+            btn.disabled = true;
+            btn.textContent = 'Menyimpan...';
+
+            try {
+                const res = await fetch('{{ route('po-pembelian.update-supplier', $po) }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        nama_supplier: nama,
+                        alamat_supplier: alamat,
+                    }),
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    document.getElementById('supplier-nama-text').textContent = data.nama_supplier || '-';
+                    document.getElementById('supplier-alamat-text').textContent = data.alamat_supplier || '-';
+                    closeSupplierModal();
+                } else {
+                    alert(data.message || 'Gagal menyimpan data supplier.');
+                }
+            } catch (err) {
+                alert('Terjadi kesalahan saat menyimpan.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Simpan';
+            }
+        }
+        onload = () => print()
+    </script>
 </body>
 </html>
