@@ -37,13 +37,11 @@ class OngkosTurunKayu extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        return Brand::key() === 'wijaya' && static::canAccess();
+        return static::canAccess();
     }
 
     public function mount(): void
     {
-        abort_unless(Brand::key() === 'wijaya', 404);
-
         $acuan = now()->day <= 10 ? now()->subMonth() : now();
         $this->form->fill(['bulan' => (int) $acuan->month, 'tahun' => (int) $acuan->year]);
         $this->muatData();
@@ -100,7 +98,7 @@ class OngkosTurunKayu extends Page
         try {
             $bulan = $this->bulanTerpilih();
 
-            return OngkosTurunKayuExport::download($this->laporan, $bulan, 'Ongkos_Turun_Kayu_Wijaya_' . $bulan->format('Y-m') . '.xlsx');
+            return OngkosTurunKayuExport::download($this->laporan, $bulan, 'Ongkos_Turun_Kayu_' . ucfirst(Brand::key()) . '_' . strtolower($bulan->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx');
         } catch (\Throwable $e) {
             Log::error('OngkosTurunKayu export: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
             Notification::make()->title('Export gagal')->body(Str::limit($e->getMessage(), 300))->danger()->persistent()->send();

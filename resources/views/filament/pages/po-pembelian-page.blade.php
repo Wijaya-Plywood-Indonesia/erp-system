@@ -63,6 +63,8 @@
                 items: [{ nama_barang: '', qty: 1, satuan: 'Pcs', harga: 0, ket_item: '' }]
             },
             supForm: { id: null, nama: '', telepon: '', alamat: '' },
+            supQ: '',
+            supModal: false,
             statusModal: false,
             statusTarget: null,
             statusForm: { status: 'acc', keterangan: '' },
@@ -142,6 +144,13 @@
                 const sup = this.suppliers.find(s => s.nama.toLowerCase() === (this.form.nama_supplier || '').trim().toLowerCase());
                 this.form.akuntansi_supplier_id = sup ? String(sup.id) : '';
             },
+            supplierAlamat(id, nama) {
+                const sup = this.suppliers.find(s =>
+                    (id && String(s.id) === String(id)) ||
+                    (nama && s.nama.toLowerCase() === String(nama).trim().toLowerCase())
+                );
+                return sup?.alamat || '';
+            },
             formSub() {
                 return this.form.items.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.harga) || 0), 0);
             },
@@ -181,7 +190,12 @@
                     this.suppliers = await $wire.tambahSupplier(this.supForm);
                 }
                 this.supForm = { id: null, nama: '', telepon: '', alamat: '' };
+                this.supModal = false;
                 this.saving = false;
+            },
+            openAddSupplier() {
+                this.supForm = { id: null, nama: '', telepon: '', alamat: '' };
+                this.supModal = true;
             },
             editSupplier(sup) {
                 this.supForm = {
@@ -190,6 +204,14 @@
                     telepon: sup.telepon || '',
                     alamat: sup.alamat || ''
                 };
+                this.supModal = true;
+            },
+            filteredSuppliers() {
+                const s = this.supQ.toLowerCase();
+                if (!s) return this.suppliers;
+                return this.suppliers.filter(sup =>
+                    ((sup.nama || '') + ' ' + (sup.telepon || '') + ' ' + (sup.alamat || '')).toLowerCase().includes(s)
+                );
             },
             async removePo(id) {
                 if (!confirm('Hapus PO ini?')) return;
@@ -375,11 +397,8 @@
         <!-- MASTER SUPPLIER -->
         <div x-show="tab === 'SUP'" x-cloak>
             <div class="po-row">
-                <input type="text" x-model="supForm.nama" placeholder="Nama supplier" class="po-inp" style="flex:1 1 200px">
-                <input type="text" x-model="supForm.telepon" placeholder="No. Telepon" class="po-inp" style="flex:1 1 160px">
-                <input type="text" x-model="supForm.alamat" placeholder="Alamat" class="po-inp" style="flex:1 1 240px">
-                <button type="button" @click="submitSupplier()" :disabled="saving" class="po-btn on" x-text="supForm.id ? 'Simpan Perubahan' : 'Tambah supplier'"></button>
-                <button type="button" x-show="supForm.id" @click="supForm = { id: null, nama: '', telepon: '', alamat: '' }" class="po-btn">Batal</button>
+                <input type="text" x-model="supQ" placeholder="Cari nama, telepon, atau alamat supplier..." class="po-inp" style="flex:1 1 260px">
+                <button type="button" @click="openAddSupplier()" class="po-btn on">+ Tambah Supplier</button>
             </div>
             <div class="po-box">
                 <table class="po-tbl">
@@ -387,7 +406,7 @@
                         <tr><th>Nama supplier</th><th>No. Telepon</th><th>Alamat</th><th></th></tr>
                     </thead>
                     <tbody>
-                        <template x-for="sup in suppliers" :key="sup.id">
+                        <template x-for="sup in filteredSuppliers()" :key="sup.id">
                             <tr>
                                 <td x-text="sup.nama"></td>
                                 <td x-text="sup.telepon || '-'"></td>
@@ -397,11 +416,38 @@
                                 </td>
                             </tr>
                         </template>
-                        <tr x-show="suppliers.length === 0">
-                            <td colspan="4">Belum ada data supplier dari Akuntansi.</td>
+                        <tr x-show="filteredSuppliers().length === 0">
+                            <td colspan="4">Tidak ada data supplier.</td>
                         </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- MODAL TAMBAH / EDIT SUPPLIER -->
+            <div x-show="supModal" x-cloak style="position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.55);backdrop-filter:blur(4px);">
+                <div @click.self="supModal = false" style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:16px;">
+                    <div class="po-box" style="width:100%;max-width:460px;margin:0;">
+                    <div style="font-weight:700;font-size:15px;margin-bottom:10px;" x-text="supForm.id ? 'Edit Supplier' : 'Tambah Supplier Baru'"></div>
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                        <label class="po-lbl" style="flex:none;">
+                            Nama Supplier
+                            <input type="text" x-model="supForm.nama" placeholder="Nama supplier..." class="po-inp">
+                        </label>
+                        <label class="po-lbl" style="flex:none;">
+                            No. Telepon
+                            <input type="text" x-model="supForm.telepon" placeholder="08xx / (021)..." class="po-inp">
+                        </label>
+                        <label class="po-lbl" style="flex:none;">
+                            Alamat Supplier
+                            <textarea rows="3" x-model="supForm.alamat" placeholder="Alamat lengkap supplier..." class="po-inp" style="padding:8px 10px;resize:vertical;"></textarea>
+                        </label>
+                    </div>
+                    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+                        <button type="button" @click="supModal = false" class="po-btn">Batal</button>
+                        <button type="button" @click="submitSupplier()" :disabled="saving" class="po-btn on" x-text="saving ? 'Menyimpan...' : (supForm.id ? 'Simpan Perubahan' : 'Tambah Supplier')"></button>
+                    </div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -471,7 +517,7 @@
                     </label>
                     <label class="po-lbl">
                         Supplier (ketik untuk cari)
-                        <input type="text" list="supplier-list" x-model="form.nama_supplier" @change="syncSupplierFromName()" placeholder="Pilih atau ketik nama supplier..." class="po-inp">
+                        <input type="text" list="supplier-list" x-model="form.nama_supplier" @input="syncSupplierFromName()" @change="syncSupplierFromName()" placeholder="Pilih atau ketik nama supplier..." class="po-inp">
                         <datalist id="supplier-list">
                             <template x-for="sup in suppliers" :key="sup.id">
                                 <option :value="sup.nama"></option>
@@ -479,12 +525,16 @@
                         </datalist>
                     </label>
                     <label class="po-lbl">
+                        Alamat Supplier
+                        <input type="text" :value="supplierAlamat(form.akuntansi_supplier_id, form.nama_supplier) || '-'" readonly class="po-inp" style="opacity:0.8;cursor:default;">
+                    </label>
+                    <label class="po-lbl">
                         Termin Pembayaran
                         <input type="text" x-model="form.termin_pembayaran" placeholder="30 hari / Cash" class="po-inp">
                     </label>
                     <label class="po-lbl">
-                        Alamat (opsional)
-                        <input type="text" x-model="form.alamat" placeholder="Alamat pengiriman / supplier..." class="po-inp">
+                        Alamat Pengiriman (opsional)
+                        <input type="text" x-model="form.alamat" placeholder="Alamat pengiriman..." class="po-inp">
                     </label>
                     <label class="po-lbl" style="flex:0 0 110px" x-show="tab !== 'WJY'">
                         PPN 11%
@@ -549,7 +599,7 @@
             <div class="po-box">
                 <h2 style="text-align:center;margin:0" x-text="({ WJY: 'PO WJY', WHN: 'PT Wahana Plywood Indah', WPINDUS: 'PT Wijaya Plywood Industri', 'P.EDY': 'Eddy Angkawijaya' }[cur?.kode_unit] || 'PT Wijaya Plywood Industri')"></h2>
                 <h3 style="text-align:center;margin:4px 0 14px">PURCHASE ORDER</h3>
-                <p>No: <span x-text="cur?.no_po"></span><br>Kepada: <b x-text="cur?.nama_supplier"></b><template x-if="cur?.alamat"><span><br>Alamat: <span x-text="cur.alamat"></span></span></template></p>
+                <p>No: <span x-text="cur?.no_po"></span><br>Kepada: <b x-text="cur?.nama_supplier"></b><template x-if="supplierAlamat(cur?.akuntansi_supplier_id, cur?.nama_supplier)"><span><br>Alamat Supplier: <span x-text="supplierAlamat(cur?.akuntansi_supplier_id, cur?.nama_supplier)"></span></span></template><template x-if="cur?.alamat"><span><br>Alamat Pengiriman: <span x-text="cur.alamat"></span></span></template></p>
                 <table class="po-tbl" style="margin-top:10px">
                     <thead>
                         <tr><th>No</th><th>Nama barang</th><th>Banyak</th><th class="po-num">Harga</th><th class="po-num">Total</th><th>Keterangan</th></tr>
