@@ -261,14 +261,9 @@ class PenjualanCetakController extends Controller
             $grandTotal += $subtotal;
 
             // Susun nama master asli sistem untuk sinkronisasi ke Akuntansi (tanpa nama editan nota/merek)
-            $namaMasterAsli = null;
-            if ($tebalStr !== null && $gradeName !== null) {
-                $namaMasterAsli = "{$tebalStr} {$gradeName}";
-            } elseif ($tebalStr !== null) {
-                $namaMasterAsli = $tebalStr;
-            } elseif ($gradeName !== null) {
-                $namaMasterAsli = $gradeName;
-            }
+            $namaKayuSync = ! empty(trim($detail->jenisKayu?->nama_kayu ?? '')) ? trim($detail->jenisKayu->nama_kayu) : null;
+            $partsMaster = array_filter([$tebalStr, $namaKayuSync, $gradeName], fn ($v) => $v !== null && $v !== '');
+            $namaMasterAsli = ! empty($partsMaster) ? implode(' ', $partsMaster) : null;
 
             $items[] = (object) [
                 'id_detail' => $detail->id,
