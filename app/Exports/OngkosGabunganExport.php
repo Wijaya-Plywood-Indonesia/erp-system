@@ -5,7 +5,6 @@ namespace App\Exports;
 use App\Filament\Pages\OngkosDryer;
 use App\Filament\Pages\OngkosGrajiSanding;
 use App\Filament\Pages\OngkosHotpress;
-use App\Filament\Pages\OngkosHotpress\Transformers\OngkosHotpressDataMap;
 use App\Filament\Pages\OngkosPekerja130\Queries\LoadOngkosPekerja130;
 use App\Filament\Pages\OngkosPekerja130\Transformers\OngkosPekerja130DataMap;
 use App\Filament\Pages\OngkosPekerja260\Queries\LoadOngkosPekerja260;
@@ -36,8 +35,6 @@ class OngkosGabunganExport
     /** [DIV, MESIN, byk, m3, PEKERJA, ONGKOS/M3, ONGKOS/M3+mesin, ONGKOS/LB] */
     private array $rekap = [];
     private array $catatan = [];
-    /** Harga bahan penolong (label Excel => harga) yang dipakai halaman Hotpress; dipakai untuk menyamakan sheet Master. */
-    private array $hargaBahan = [];
 
     public static function download(string $brand, int $bulan, int $tahun): StreamedResponse
     {
@@ -50,12 +47,11 @@ class OngkosGabunganExport
         $x->book->getActiveSheet()->setTitle('Rekap');
 
         $brand === 'wijaya' ? $x->wijaya() : $x->wahana();
-        $x->selarasHargaMaster();
         $x->tulisRekap(ucfirst($brand));
 
         $book = $x->book;
         $book->setActiveSheetIndex(0);
-        $nama = ucfirst($brand) . '_ongkos_produksi_' . strtolower($x->bulan->copy()->locale('id')->translatedFormat('F_Y')) . '.xlsx';
+        $nama = ucfirst($brand) . '_ongkos_produksi_' . $x->bulan->format('Y-m') . '.xlsx';
 
         return response()->streamDownload(function () use ($book) {
             $writer = new Xlsx($book);
@@ -116,30 +112,6 @@ class OngkosGabunganExport
         }
     }
 
-    /**
-     * Sheet Master hanya satu di workbook gabungan. Harga bahan di dalamnya disamakan dengan harga yang
-     * dipakai halaman Hotpress (Bahan Penolong Produksi), supaya hasil sheet HP sama dengan di web.
-     */
-    private function selarasHargaMaster(): void
-    {
-        $master = $this->book->getSheetByName('Master');
-        if (! $master || empty($this->hargaBahan)) {
-            return;
-        }
-
-        $harga = [];
-        foreach ($this->hargaBahan as $label => $nilai) {
-            $harga[OngkosHotpressDataMap::norm($label)] = $nilai;
-        }
-        for ($r = 2; $r <= 53; $r++) {
-            $nama = $master->getCell("A{$r}")->getValue();
-            $key = OngkosHotpressDataMap::norm(is_string($nama) ? $nama : '');
-            if ($key !== '' && isset($harga[$key])) {
-                $master->setCellValue("B{$r}", $harga[$key]);
-            }
-        }
-    }
-
     private function hotpress(string $pagi, string $malam): void
     {
         foreach (['pagi' => $pagi, 'malam' => $malam] as $shift => $nama) {
@@ -154,6 +126,8 @@ class OngkosGabunganExport
     {
         $label = implode(', ', $sheets);
 
+        $mulai = microtime(true);
+
         try {
             $page = new $class();
             $page->filterData = [
@@ -164,25 +138,17 @@ class OngkosGabunganExport
                 $page->{$k} = $v;
             }
             $page->muatData();
-            if ($page instanceof OngkosHotpress && ! empty($page->laporan['harga_bahan'])) {
-                $this->hargaBahan = $page->laporan['harga_bahan'];
-            }
             $response = $page->exportToExcel();
-            // Ambil alasan dari notifikasi menu (mis. "Template Excel tidak ditemukan") sebelum dibuang
-            $alasan = collect(session()->get('filament.notifications', []))
-                ->map(fn ($n) => trim(($n['title'] ?? '') . (filled($n['body'] ?? null) ? ': ' . $n['body'] : '')))
-                ->filter()->unique()->implode(' | ');
-            session()->forget('filament.notifications');
+            session()->forget('filament.notifications'); // notifikasi per menu tidak perlu
 
             if (! $response) {
-                $this->catatan[] = "$label: " . ($alasan ?: 'tidak ada data atau gagal dibuat');
+                $this->catatan[] = "$label: tidak ada data atau gagal dibuat";
 
                 return false;
             }
 
-            ob_start();
-            $response->sendContent();
-            $this->salin(ob_get_clean(), $sheets);
+            $this->salin($this->ambilWorkbook($response), $sheets);
+            Log::info(sprintf('OngkosGabungan %s: %.1f detik', $label, microtime(true) - $mulai));
 
             return true;
         } catch (\Throwable $e) {
@@ -206,7 +172,7 @@ class OngkosGabunganExport
 
                 return;
             }
-            $this->salin(Excel::raw(new $export($data), ExcelType::XLSX), [null => $nama]);
+            $this->salin($this->bacaXlsx(Excel::raw(new $export($data), ExcelType::XLSX)), [null => $nama]);
 
             foreach (collect($data)->groupBy('kategori_mesin') as $kategori => $items) {
                 $perHari = $items->groupBy('tanggal');
@@ -227,13 +193,40 @@ class OngkosGabunganExport
         }
     }
 
-    private function salin(string $isi, array $sheets): void
+    /**
+     * Ambil workbook langsung dari memori, tanpa ditulis ke xlsx lalu dibaca ulang
+     * (bagian paling lambat). Bila tidak bisa, pakai cara tulis-baca.
+     */
+    private function ambilWorkbook(StreamedResponse $response): Spreadsheet
+    {
+        $callback = $response->getCallback();
+
+        if ($callback) {
+            foreach ((new \ReflectionFunction($callback))->getStaticVariables() as $v) {
+                if ($v instanceof Spreadsheet) {
+                    return $v;
+                }
+            }
+        }
+
+        ob_start();
+        $response->sendContent();
+
+        return $this->bacaXlsx(ob_get_clean());
+    }
+
+    private function bacaXlsx(string $isi): Spreadsheet
     {
         $file = tempnam(sys_get_temp_dir(), 'ongkos');
         file_put_contents($file, $isi);
-        $sumber = IOFactory::load($file);
+        $book = IOFactory::load($file);
         unlink($file);
 
+        return $book;
+    }
+
+    private function salin(Spreadsheet $sumber, array $sheets): void
+    {
         // Master cukup satu; harga dari menu berikutnya menimpa yang lama
         if ($master = $sumber->getSheetByName('Master')) {
             if ($tujuan = $this->book->getSheetByName('Master')) {
@@ -244,9 +237,7 @@ class OngkosGabunganExport
                     }
                 }
             } else {
-                // Jangan di-clone: sheet hasil clone tidak terdaftar di workbook asal, sehingga addExternalSheet()
-                // gagal dengan "Sheet does not exist." (rebindParent memanggil getIndex() di workbook asal).
-                $this->book->addExternalSheet($master);
+                $this->book->addExternalSheet(clone $master);
             }
         }
 
