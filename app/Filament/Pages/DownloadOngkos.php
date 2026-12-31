@@ -21,7 +21,7 @@ class DownloadOngkos extends Page
     protected static string|null|UnitEnum $navigationGroup = 'Ongkos';
     protected static ?string $navigationLabel = 'Download Ongkos';
     protected static ?string $title = 'Download Excel Ongkos Produksi';
-    protected static ?int $navigationSort = 99;
+    protected static ?int $navigationSort = 1;
 
     public int $bulan;
     public int $tahun;
@@ -38,6 +38,23 @@ class DownloadOngkos extends Page
         return collect(range(1, 12))
             ->mapWithKeys(fn ($m) => [$m => Carbon::create(2000, $m, 1)->locale('id')->translatedFormat('F')])
             ->all();
+    }
+
+    /** File Tembel (Repair) sengaja terpisah dari Excel ongkos gabungan. */
+    public function unduhTembel()
+    {
+        $page = new OngkosTembelRepair();
+        $page->bulan = $this->bulan;
+        $page->tahun = $this->tahun;
+
+        try {
+            return $page->exportToExcel();
+        } catch (\Throwable $e) {
+            Log::error('DownloadTembel: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
+            Notification::make()->title('Download gagal')->body(Str::limit($e->getMessage(), 300))->danger()->persistent()->send();
+
+            return null;
+        }
     }
 
     public function unduh(string $brand)
