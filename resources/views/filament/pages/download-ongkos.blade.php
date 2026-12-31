@@ -27,7 +27,10 @@
             <x-filament::button wire:click="unduh('wahana')" wire:loading.attr="disabled" icon="heroicon-o-arrow-down-tray" color="info">
                 Excel Wahana
             </x-filament::button>
-            <span wire:loading wire:target="unduh" class="text-sm text-zinc-500">Sedang menyusun Excel, mohon tunggu…</span>
+            <x-filament::button wire:click="unduhTembel" wire:loading.attr="disabled" icon="heroicon-o-arrow-down-tray" color="warning">
+                Excel Tembel (Repair)
+            </x-filament::button>
+            <span wire:loading wire:target="unduh, unduhTembel" class="text-sm text-zinc-500">Sedang menyusun Excel, mohon tunggu…</span>
         </div>
     </x-filament::section>
 </x-filament-panels::page>

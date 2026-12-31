@@ -40,6 +40,23 @@ class DownloadOngkos extends Page
             ->all();
     }
 
+    /** File Tembel (Repair) sengaja terpisah dari Excel ongkos gabungan. */
+    public function unduhTembel()
+    {
+        $page = new OngkosTembelRepair();
+        $page->bulan = $this->bulan;
+        $page->tahun = $this->tahun;
+
+        try {
+            return $page->exportToExcel();
+        } catch (\Throwable $e) {
+            Log::error('DownloadTembel: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
+            Notification::make()->title('Download gagal')->body(Str::limit($e->getMessage(), 300))->danger()->persistent()->send();
+
+            return null;
+        }
+    }
+
     public function unduh(string $brand)
     {
         if (! in_array($brand, ['wijaya', 'wahana'], true)) {
