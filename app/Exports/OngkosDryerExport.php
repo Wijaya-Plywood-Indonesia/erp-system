@@ -108,6 +108,23 @@ class OngkosDryerExport
             }
         }
 
+        // MIN & MAX "Ongkos per M3" di sebelah baris rata-rata: pagi (kolom O) di T, malam (kolom AI) di AN.
+        // Nilai 0 (hari tanpa pekerja) tidak dihitung sebagai MIN.
+        foreach (['O' => 'T', 'AI' => 'AN'] as $sumber => $tujuan) {
+            $data = "{$sumber}4:{$sumber}189";
+            $dryer->setCellValue("{$tujuan}2", "=IFERROR(SMALL({$data},COUNTIF({$data},0)+1),\"-\")");
+            $dryer->setCellValue("{$tujuan}3", "=IFERROR(MAX({$data}),\"-\")");
+            $dryer->getStyle("{$tujuan}2")->getNumberFormat()->setFormatCode('"MIN ONGKOS/M3: "#,##0');
+            $dryer->getStyle("{$tujuan}3")->getNumberFormat()->setFormatCode('"MAX ONGKOS/M3: "#,##0');
+
+            $gaya = $dryer->getStyle("{$tujuan}2:{$tujuan}3");
+            $gaya->getFont()->setBold(true);
+            $gaya->getFill()->setFillType('solid')->getStartColor()->setRGB('FFFF00');
+            $gaya->getAlignment()->setHorizontal('left')->setVertical('center');
+            $gaya->getBorders()->getAllBorders()->setBorderStyle('thin');
+        }
+        $dryer->getColumnDimension('AN')->setWidth(32);
+
         $spreadsheet->setActiveSheetIndexByName('Dryer');
 
         return response()->streamDownload(function () use ($spreadsheet) {

@@ -19,6 +19,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Excel as ExcelType;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -52,6 +53,7 @@ class OngkosGabunganExport
         $brand === 'wijaya' ? $x->wijaya() : $x->wahana();
         $x->selarasHargaMaster();
         $x->tulisRekap(ucfirst($brand));
+        $x->tulisMinMax();
 
         $book = $x->book;
         $book->setActiveSheetIndex(0);
@@ -62,6 +64,60 @@ class OngkosGabunganExport
             $writer->setPreCalculateFormulas(false); // dihitung Excel saat dibuka
             $writer->save('php://output');
         }, $nama);
+    }
+
+    /** Sheet "Min Max": MIN & MAX setiap kolom Ongkos per M3 di semua sheet (rumus, nilai 0 tidak dihitung). */
+    private function tulisMinMax(): void
+    {
+        $daftar = [];
+        foreach ($this->book->getAllSheets() as $sheet) {
+            if (in_array($sheet->getTitle(), ['Rekap', 'Master'], true)) {
+                continue;
+            }
+            $kolomAkhir = Coordinate::columnIndexFromString($sheet->getHighestColumn());
+            for ($baris = 1; $baris <= 3; $baris++) {
+                $judul = '';
+                for ($i = 1; $i <= $kolomAkhir; $i++) {
+                    $k = Coordinate::stringFromColumnIndex($i);
+                    // Judul blok (baris 1), mis. "DRYER PAGI" atau nama mesin
+                    $atas = $sheet->getCell("{$k}1")->getValue();
+                    if ($baris > 1 && is_string($atas) && $atas !== '' && $atas[0] !== '=') {
+                        $judul = trim($atas);
+                    }
+                    $teks = preg_replace('/\s+/', ' ', trim((string) $sheet->getCell($k . $baris)->getValue()));
+                    if (! preg_match('~^(ongkos per m3|harga/m3 dengan pkj)$~i', $teks)) {
+                        continue;
+                    }
+                    // Pakai rentang rumus rata-rata di baris 3 bila ada, supaya sama persis dengan datanya
+                    $rata = (string) $sheet->getCell($k . ($baris + 1))->getValue();
+                    [$dari, $sampai] = preg_match("/AVERAGE\(\\$?{$k}\\$?(\d+):\\$?{$k}\\$?(\d+)\)/i", $rata, $m)
+                        ? [(int) $m[1], (int) $m[2]]
+                        : [$baris + 1, max($baris + 1, $sheet->getHighestRow())];
+
+                    $daftar[] = [$sheet->getTitle(), $judul, "'{$sheet->getTitle()}'!{$k}{$dari}:{$k}{$sampai}"];
+                }
+            }
+        }
+
+        $s = $this->book->createSheet(1)->setTitle('Min Max');
+        $s->fromArray(['SHEET', 'MESIN / BAGIAN', 'MIN ONGKOS PER M3', 'MAX ONGKOS PER M3'], null, 'A1');
+        $r = 2;
+        foreach ($daftar as [$nama, $judul, $rentang]) {
+            $s->fromArray([
+                $nama,
+                $judul,
+                "=IFERROR(SMALL({$rentang},COUNTIF({$rentang},0)+1),\"-\")",
+                "=IFERROR(SMALL({$rentang},COUNT({$rentang})),\"-\")",
+            ], null, 'A' . $r++);
+        }
+        $akhir = max($r - 1, 1);
+        $s->getStyle("A1:D{$akhir}")->getBorders()->getAllBorders()->setBorderStyle('thin');
+        $s->getStyle('A1:D1')->getFont()->setBold(true);
+        $s->getStyle('A1:D1')->getFill()->setFillType('solid')->getStartColor()->setRGB('FFFF00');
+        $s->getStyle("C2:D{$akhir}")->getNumberFormat()->setFormatCode('#,##0');
+        foreach (['A' => 20, 'B' => 32, 'C' => 22, 'D' => 22] as $k => $lebar) {
+            $s->getColumnDimension($k)->setWidth($lebar);
+        }
     }
 
     private function wijaya(): void
