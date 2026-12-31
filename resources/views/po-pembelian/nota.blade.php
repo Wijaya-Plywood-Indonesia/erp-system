@@ -208,6 +208,7 @@
                     <th style="width:110px">Banyak</th>
                     <th style="width:110px">Harga</th>
                     <th style="width:120px">Total Harga</th>
+                    <th style="width:160px">Ket</th>
                 </tr>
             </thead>
             <tbody>
@@ -218,21 +219,25 @@
                         <td>{{ number_format((float) $item->qty, 0, ',', '.') }} {{ $item->satuan }}</td>
                         <td class="num">{{ number_format((float) $item->harga, 0, ',', '.') }}</td>
                         <td class="num">{{ number_format((float) $item->total, 0, ',', '.') }}</td>
+                        <td>{{ $item->ket_item ?: '' }}</td>
                     </tr>
                 @endforeach
                 @if($isPpn)
                     <tr>
                         <td colspan="4" class="c">Jumlah</td>
                         <td class="num">{{ number_format($sub, 0, ',', '.') }}</td>
+                        <td></td>
                     </tr>
                     <tr>
                         <td colspan="4" class="c">PPN</td>
                         <td class="num">{{ number_format($ppn, 0, ',', '.') }}</td>
+                        <td></td>
                     </tr>
                 @endif
                 <tr>
                     <th colspan="4">Total</th>
                     <td class="num"><b>{{ number_format($grand, 0, ',', '.') }}</b></td>
+                    <th></th>
                 </tr>
             </tbody>
         </table>
