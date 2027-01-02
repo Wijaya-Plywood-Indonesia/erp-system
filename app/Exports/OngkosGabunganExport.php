@@ -51,6 +51,9 @@ class OngkosGabunganExport
         $x->book->getActiveSheet()->setTitle('Rekap');
 
         $brand === 'wijaya' ? $x->wijaya() : $x->wahana();
+        if ($brand !== 'wijaya') {
+            OngkosFinishingWahana::terapkan($x->book, $x->rekap);
+        }
         $x->selarasHargaMaster();
         $x->tulisRekap(ucfirst($brand));
         $x->tulisMinMax();
