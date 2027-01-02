@@ -69,7 +69,7 @@ class OngkosPekerja130DataMap
                     'ongkos_per_m3' => $totalM3Tgl > 0 ? $totalHargaPkj / $totalM3Tgl : 0,
                     'ongkos_mesin' => $ongkosMesin,
 
-                    // (Gaji + Mesin) / m3, tanpa solasi, sama dengan Excel akunting
+                    // (Gaji + Mesin) / m3; solasi hanya ada di 260
                     'ongkos_m3_mesin' => $totalM3Tgl > 0
                         ? ($totalHargaPkj + $ongkosMesin) / $totalM3Tgl
                         : 0,
